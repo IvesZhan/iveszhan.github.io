@@ -1,6 +1,7 @@
 import * as THREE from "./vendor/three.module.min.js";
 import { containsPoint, getLayoutBounds } from "./scene.js";
 import { HDRLoader } from "./vendor/addons/loaders/HDRLoader.js";
+import { createWindowExterior, WINDOW_EXTERIOR_YAW } from "./window-exterior.js";
 import { createWalkContacts } from "./walk-contact-light.js?v=cream-v7-interior";
 
 export function exteriorWindows(scene) {
@@ -97,11 +98,11 @@ function placeCabinetWash(light, room, item, upper) {
   light.intensity = upper ? 11.8 : 6.1;
 }
 
-export function createWalkLighting(renderer, world, invalidate, cream = false, { visualProfile, refined = false } = {}) {
+export function createWalkLighting(renderer, world, invalidate, cream = false, { visualProfile, refined = false, collection } = {}) {
   const v6 = cream && visualProfile === "cream-v6";
-  const daylight = new THREE.DirectionalLight(v6 ? 0xffdaa9 : cream ? 0xffdfb1 : 0xfff2e2, v6 ? 3.1 : cream ? 2.82 : 3.3);
-  const fill = new THREE.PointLight(cream ? 0xffe8d3 : 0xfff4e9, 5, 4.6, 2);
-  const bounced = new THREE.HemisphereLight(cream ? 0xffedda : 0xf0f3f7, v6 ? 0xd4ad88 : cream ? 0xc7aa89 : 0xd8cbbc, v6 ? 0.49 : 0.55);
+  const daylight = new THREE.DirectionalLight(collection ? 0xfff4e4 : v6 ? 0xffdaa9 : cream ? 0xffdfb1 : 0xfff2e2, v6 ? 3.1 : cream ? 2.82 : 3.3);
+  const fill = new THREE.PointLight(collection ? 0xfff7ec : cream ? 0xffe8d3 : 0xfff4e9, 5, 4.6, 2);
+  const bounced = new THREE.HemisphereLight(collection ? 0xf1f4f8 : cream ? 0xffedda : 0xf0f3f7, collection ? 0xc9bdae : v6 ? 0xd4ad88 : cream ? 0xc7aa89 : 0xd8cbbc, v6 ? 0.49 : 0.55);
   const adjacentFill = cream ? new THREE.PointLight(0xffe0bb, 0, 5.3, 2) : null;
   const windowLights = Array.from({ length: 2 }, () => new THREE.RectAreaLight(cream ? 0xfff3e4 : 0xf0f5ff, 0));
   const floorBounce = cream ? new THREE.RectAreaLight(0xffdbb4, 0) : null;
@@ -136,13 +137,15 @@ export function createWalkLighting(renderer, world, invalidate, cream = false, {
   let currentRoomId;
   let active = false;
   let disposed = false;
+  const exterior = createWindowExterior(THREE, renderer, world, { invalidate });
 
   function applyEnvironment() {
-    world.background = active ? (environment || new THREE.Color(0xc7d5df)) : null;
+    world.background = active ? new THREE.Color(0xc7d5df) : null;
+    exterior.setVisible(active);
     world.environment = active ? (environment || null) : null;
     world.backgroundIntensity = cream ? 0.97 : 0.86;
     world.environmentIntensity = cream ? 0.19 : 0.29;
-    world.backgroundRotation.y = world.environmentRotation.y = 0.83;
+    world.backgroundRotation.y = world.environmentRotation.y = WINDOW_EXTERIOR_YAW;
   }
 
   function updateWindowLights() {
@@ -290,10 +293,11 @@ export function createWalkLighting(renderer, world, invalidate, cream = false, {
         else adjacentFill.intensity = 0;
       }
     },
-    ready() { return Promise.all([lampsLoading, environmentLoading]); },
+    ready() { return Promise.all([lampsLoading, environmentLoading, exterior.ready()]); },
     invalidateShadows() { renderer.shadowMap.needsUpdate = true; },
     dispose() {
       disposed = true;
+      exterior.dispose();
       environment?.dispose();
       daylight.shadow.dispose();
       contacts?.dispose();

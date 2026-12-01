@@ -88,6 +88,12 @@ function softenDaylightShadows(model, sun) {
     }
     shadow *= 0.0625;
   ` + chunk.slice(end);
+  // A grazing ray can hit the same thin fold in the neighbouring shadow texel.
+  // Move only the sampling point, leaving the mesh and its cast shadow in place.
+  const clothTexel = ((camera.right - camera.left) / sun.shadow.mapSize.x * 1.5).toFixed(5);
+  const clothVertex = THREE.ShaderChunk.shadowmap_vertex.replace(
+    "directionalLightShadows[ i ].shadowNormalBias",
+    "(directionalLightShadows[ i ].shadowNormalBias + " + clothTexel + ")");
   const materials = new Set();
   model.traverseVisible(mesh => {
     for (const m of [].concat(mesh.material || [])) if (m.isMeshStandardMaterial) materials.add(m);
@@ -95,9 +101,11 @@ function softenDaylightShadows(model, sun) {
   for (const material of materials) {
     const previous = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    material.customProgramCacheKey = () => key + ":daylight-penumbra";
+    const thinCloth = material.userData.thinWovenSurface;
+    material.customProgramCacheKey = () => key + ":daylight-penumbra" + (thinCloth ? ":cloth-" + clothTexel : "");
     material.onBeforeCompile = (shader, renderer) => {
       previous.call(material, shader, renderer);
+      if (thinCloth) shader.vertexShader = shader.vertexShader.replace("#include <shadowmap_vertex>", clothVertex);
       shader.uniforms.sunDisk = {value: disk};
       shader.uniforms.sunSpread = {value: spread};
       shader.fragmentShader = shader.fragmentShader.replace("#include <shadowmap_pars_fragment>",

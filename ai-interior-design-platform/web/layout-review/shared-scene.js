@@ -22,6 +22,8 @@ let guide;
 let nextWaypoint = 0;
 let activeRoom;
 let walkRoom;
+let requestedView;
+const walkViews = new Map();
 
 async function readJson(url) {
   const response = await fetch(url);
@@ -40,6 +42,7 @@ function setWalkStatus(text) {
 }
 
 function selectAngle(angle) {
+  requestedView = angle.walkView;
   const description = activeRoom.label + " · " + angle.label;
   image.alt = description;
   image.src = assetUrl(angle.url);
@@ -84,7 +87,13 @@ async function showMode(next) {
     walker?.clearInput();
     return;
   }
-  if (!walker) await loadWalk();
+  if (!walker) {
+    await loadWalk();
+  } else if (requestedView) {
+    const pose = walkViews.get(requestedView);
+    if (pose && walker.setViewpoint(pose)) nextWaypoint = 0;
+    requestedView = undefined;
+  }
 }
 
 async function loadWalk() {
@@ -117,9 +126,18 @@ async function mountWalk() {
     readJson(assetUrl(bundle.layout.url)),
     bundle.irradiance && readJson(assetUrl(bundle.irradiance.url)),
   ]);
-  return mountSharedSceneWalk(walkStage, {
+  for (const view of bundle.views) walkViews.set(view.id, view);
+  for (const view of layout.viewpoints ?? []) {
+    const saved = view.walkView;
+    if (saved) walkViews.set("room-" + view.roomId, {
+      roomId: view.roomId, position: saved.positionM, target: saved.targetM, verticalFov: saved.verticalFovDeg,
+    });
+  }
+  const initialView = requestedView;
+  const initialPose = walkViews.get(initialView) ?? bundle.walkStart ?? bundle.views[0];
+  const instance = await mountSharedSceneWalk(walkStage, {
     layout, irradiance, modelUrl: assetUrl(bundle.model.url),
-    initialPose: bundle.walkStart || bundle.views[0], doors: bundle.doors,
+    initialPose, doors: bundle.doors,
     fixedPanels: bundle.fixedPanels, walkPresentation: bundle.walkPresentation,
     onRoomChange(_id, room) {
       walkRoom = room?.name;
@@ -127,6 +145,12 @@ async function mountWalk() {
     },
     onStatus: setWalkStatus,
   });
+  if (mode === "walk" && requestedView !== initialView && requestedView) {
+    const latest = walkViews.get(requestedView);
+    if (latest) instance.setViewpoint(latest);
+  }
+  if (mode === "walk") requestedView = undefined;
+  return instance;
 }
 
 const route = () => bundle.walkPresentation?.route ?? bundle.route ?? [];
@@ -235,9 +259,10 @@ async function start() {
   });
   setupFullscreen();
   const viewId = new URLSearchParams(location.hash.slice(1)).get("view");
+  const matchesView = angle => viewId && (angle.id === viewId || angle.walkView === viewId);
   const room = bundle.previews.find(item => item.id === viewId?.replace(/^room-/, "") ||
-    item.angles.some(angle => angle.id === viewId)) ?? bundle.previews[0];
-  selectArea(room, room.angles.find(angle => angle.id === viewId));
+    item.angles.some(matchesView)) ?? bundle.previews[0];
+  selectArea(room, room.angles.find(matchesView));
   if (new URLSearchParams(location.search).get("mode") === "walk") await showMode("walk");
 }
 

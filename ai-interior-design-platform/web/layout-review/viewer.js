@@ -4,7 +4,7 @@ import { createWalkNavigation } from "./walk-navigation.js?v=cream-v7";
 import { planWalkRoute } from "./walk-route.js";
 import { createWalkAppearance } from "./walk-appearance.js?v=cream-v6-3";
 import { loadWalkFurniture } from "./walk-furniture.js?v=cream-v6-3";
-import { applyBoxFinish, createWalkFitout, makeCreamCoffeeTable, makeWalkMillwork, makeWalkRoundTable, surfaceMaterial } from "./walk-fitout.js?v=cream-v7-interior";
+import { addSharedCreamDecor, applyBoxFinish, createWalkFitout, makeCreamCoffeeTable, makeWalkMillwork, makeWalkRoundTable, surfaceMaterial } from "./walk-fitout.js?v=cream-shared-decor";
 import { createWalkLighting, exteriorWindows } from "./walk-lighting.js?v=cream-v7-interior";
 import { makeWalkFixture } from "./walk-fixtures.js";
 
@@ -44,7 +44,12 @@ function furniture(group, item, outlined, appearance, room) {
   node.rotation.y = -angle;
   group.add(node);
   if (appearance) {
-    if (appearance.cream) {
+    if (appearance.rug && (item.editorType === "rug" || /地毯|\brug\b/i.test(item.name))) {
+      const rug = box(node, 0, height / 2, 0, width, height, depth, appearance.rug.color, 0, false);
+      applyBoxFinish(rug, appearance.rug, width, height, depth);
+      return [rug];
+    }
+    if (appearance.cream && !appearance.collection) {
       const coffee = makeCreamCoffeeTable(node, item, appearance);
       if (coffee.length) return coffee;
     }
@@ -311,7 +316,7 @@ function viewpointPose(viewpoint, navigation) {
   };
 }
 
-export function createLayoutViewer(element, { onItem, onMeasure, onWalkRoom, onWalkNotice, onGuideChange, styleId, visualProfile, overviewPreview = false } = {}) {
+export function createLayoutViewer(element, { onItem, onMeasure, onWalkRoom, onWalkNotice, onGuideChange, styleId, visualProfile, collection, overviewPreview = false } = {}) {
   const refined = styleId === "cream" && visualProfile === "cream-v7";
   const finishProfile = refined ? "cream-v6" : visualProfile;
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -328,7 +333,7 @@ export function createLayoutViewer(element, { onItem, onMeasure, onWalkRoom, onW
   const light = new THREE.DirectionalLight(0xfff3e8, 1.9);
   light.position.set(-5, 9, 10);
   world.add(light);
-  const lighting = createWalkLighting(renderer, world, render, styleId === "cream", { visualProfile: finishProfile, refined });
+  const lighting = createWalkLighting(renderer, world, render, styleId === "cream", { visualProfile: finishProfile, refined, collection });
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 400);
   const walkCamera = new THREE.PerspectiveCamera(62, 1, 0.027, 100);
   walkCamera.rotation.order = "YXZ";
@@ -336,7 +341,7 @@ export function createLayoutViewer(element, { onItem, onMeasure, onWalkRoom, onW
   let fitout;
   let windows = [];
   let walkPost;
-  let postLoading = false;
+  let postLoading;
   let walkFurniture;
   let furnitureReady;
   let capturingPanorama = false;
@@ -747,12 +752,11 @@ export function createLayoutViewer(element, { onItem, onMeasure, onWalkRoom, onW
     windows = walking ? exteriorWindows(scene) : [];
     lighting.update(scene, walking, windows);
     if (walking && !appearance) {
-      appearance = createWalkAppearance(styleId, render, { visualProfile: finishProfile });
-      fitout = createWalkFitout({ refined });
+      appearance = createWalkAppearance(styleId, render, { visualProfile: finishProfile, collection });
+      if (!collection) fitout = createWalkFitout({ refined });
     }
     if (walking && !postLoading) {
-      postLoading = true;
-      import("./walk-post.js?v=cream-v7-interior").then(({ createWalkPost }) => {
+      postLoading = import("./walk-post.js?v=cream-v7-interior").then(({ createWalkPost }) => {
         if (disposed || contextLost) return;
         walkPost = createWalkPost(renderer, world, walkCamera, { cream: styleId === "cream", refined });
         if (viewportWidth && viewportHeight) walkPost?.resize(viewportWidth, viewportHeight);
@@ -760,7 +764,7 @@ export function createLayoutViewer(element, { onItem, onMeasure, onWalkRoom, onW
       }).catch(() => { /* Direct rendering is still available. */ });
     }
     if (walking && !furnitureReady) {
-      furnitureReady = loadWalkFurniture({ cream: styleId === "cream" }).then((assets) => {
+      furnitureReady = loadWalkFurniture({ cream: styleId === "cream", collection, items: scene.items }).then((assets) => {
         if (disposed) { assets.dispose(); return; }
         walkFurniture = assets;
         if (isInteriorView(mode) && model) update(model);
@@ -809,7 +813,8 @@ export function createLayoutViewer(element, { onItem, onMeasure, onWalkRoom, onW
         mesh.castShadow = !(Array.isArray(mesh.material) ? mesh.material.every((material) => material.transparent) : mesh.material.transparent);
         mesh.receiveShadow = true;
       }
-      fitout.add(layout, scene, windows, ceiling, appearance);
+      if (collection) addSharedCreamDecor(layout, scene);
+      else fitout.add(layout, scene, windows, ceiling, appearance);
       navigation = createWalkNavigation(scene, { eyeHeight, includeDoorLeaves: true });
       for (const [id, open] of priorDoorState) navigation.setDoorOpen(id, open, walkPosition);
       const living = scene.rooms.find((room) => /客(?:餐)?厅|living|lounge/i.test(room.name + room.id) && !room.excludeFromRoutes);
@@ -1020,6 +1025,34 @@ export function createLayoutViewer(element, { onItem, onMeasure, onWalkRoom, onW
   return {
     update,
     captureOverview,
+    async captureRoom(roomId, pose, { width = 1600, height = 900 } = {}) {
+      const saved = model;
+      const room = saved?.rooms.find((entry) => entry.id === roomId && !entry.excludeFromRoutes);
+      if (!isInteriorView(mode) || !room) throw new Error("这个房间无法取景。");
+      await Promise.all([furnitureReady, appearance.ready, lighting.ready(), postLoading]);
+      if (disposed || contextLost || renderer.getContext().isContextLost() || model !== saved) {
+        throw new Error("渲染已中断，请重新打开该房间。");
+      }
+      if (collection && (!walkFurniture || walkFurniture.missingAssets?.length || appearance.missingMaps?.length)) {
+        throw new Error("奶油风模型或材质尚未载入完整，请重试。");
+      }
+      lighting.setRoom(room, windows.some((window) => window.room.id === room.id));
+      renderer.setPixelRatio(1);
+      renderer.setSize(width, height, false);
+      walkCamera.position.fromArray(pose.position);
+      walkCamera.lookAt(...pose.target);
+      walkCamera.aspect = width / height;
+      walkCamera.fov = pose.verticalFov;
+      walkCamera.updateProjectionMatrix();
+      if (walkPost) {
+        walkPost.resize(width, height);
+        walkPost.render();
+      } else renderer.render(world, walkCamera);
+      return new Promise((resolve, reject) => canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("未能保存室内机位图。"));
+      }, "image/jpeg", .95));
+    },
     capturePanorama,
     startGuide,
     stopGuide,

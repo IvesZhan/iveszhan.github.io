@@ -1,0 +1,53 @@
+.refinement-admin .app-header { display: flex; justify-content: space-between; }
+.refinement-admin .back-link { color: var(--ink-2); font-size: 14px; font-weight: 650; }
+.refinement-admin main { max-width: 1340px; margin: 0 auto; padding: 30px var(--gutter) 60px; }
+.admin-heading, .list-head, .request-head, .production-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.admin-heading { margin-bottom: 22px; }
+.admin-heading h1 { font-size: clamp(25px, 3vw, 38px); }
+.refinement-admin .ghost-action, .refinement-admin .primary-action { min-height: 38px; line-height: 1.35; font-size: 14px; }
+.admin-columns { display: grid; grid-template-columns: minmax(240px, 32%) minmax(0, 1fr); align-items: start; gap: 20px; }
+.admin-columns > aside, .admin-columns > article { background: #fffefa; border: 1px solid var(--line-strong); border-radius: 9px; }
+.admin-columns > aside { padding: 17px; }
+.admin-columns > article { padding: clamp(18px, 3vw, 36px); min-width: 0; }
+.list-head { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.list-head h2, .production-head h3 { margin: 0; font-size: 17px; }
+.refinement-admin select, .refinement-admin textarea, .refinement-admin input[type=file] { border: 1px solid var(--line-strong); border-radius: 5px; background: white; padding: 7px 9px; color: var(--ink-2); font: inherit; }
+.list-head select { max-width: 118px; font-size: 13px; }
+#requests { display: grid; gap: 4px; padding-top: 8px; }
+.request-row { display: grid; gap: 6px; padding: 12px; text-align: start; background: transparent; border: 1px solid transparent; border-radius: 5px; cursor: pointer; }
+.request-row:hover, .request-row[aria-current=true] { background: var(--paper-2); }
+.request-row[aria-current=true] { border-color: var(--line-strong); }
+.request-row strong { overflow-wrap: anywhere; font-size: 15px; }
+.request-row small, .detail-meta dt, .delivery-time, .refinement-admin form small, .empty-list { color: #66766d; font-size: 13px; }
+.row-head { display: flex; gap: 6px; align-items: flex-start; justify-content: space-between; }
+.state { width: fit-content; flex-shrink: 0; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-weight: 650; background: #f0eade; color: #77572c; }
+.state[data-status=in_progress] { background: #e8f1eb; color: #3f6855; }
+.state[data-status=delivered] { background: #e9eef1; color: #476571; }
+.request-head h2 { font-size: clamp(20px, 2.5vw, 28px); overflow-wrap: anywhere; }
+.detail-meta { display: flex; flex-wrap: wrap; gap: 16px 28px; margin: 19px 0; }
+.detail-meta dd { margin: 5px 0 0; color: var(--ink-2); font-size: 14px; }
+.request-section { padding: 18px 0; border-top: 1px solid var(--line); }
+.request-section:last-child { padding-bottom: 0; }
+.request-section h3 { margin: 0 0 9px; font-size: 16px; }
+.preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); line-height: 1.65; font-size: 15px; }
+#delivery-form { display: grid; gap: 10px; max-width: 660px; margin-top: 17px; font-size: 14px; }
+#delivery-form label { font-weight: 650; }
+#delivery-form label small { font-weight: 450; }
+#delivery-form select, #delivery-form input, #delivery-form textarea { display: block; margin-top: 6px; width: 100%; font-weight: 450; }
+#delivery-form textarea { resize: vertical; }
+#deliver, #login, #more { width: fit-content; }
+#more { margin-top: 10px; }
+.file-preview { display: flex; flex-wrap: wrap; gap: 10px; }
+.file-preview figure { margin: 0; width: 90px; font-size: 12px; overflow-wrap: anywhere; }
+.file-preview img { width: 90px; height: 64px; margin-bottom: 3px; border-radius: 4px; object-fit: contain; background: var(--paper-2); }
+.refinement-admin [role=status]:not(:empty), .empty-list { margin: 8px 0 14px; color: #4d695a; font-size: 14px; }
+.refinement-admin [role=status][data-error=true] { color: #a14136; }
+.delivery-time { margin-bottom: 8px; }
+.refinement-admin [hidden], .refinement-admin p:empty, .file-preview:empty { display: none; }
+@media (max-width: 760px) {
+  .admin-columns { grid-template-columns: 1fr; gap: 12px; }
+  .refinement-admin main { padding-top: 20px; }
+  #requests { max-height: 238px; overflow-y: auto; }
+  .admin-heading { margin-bottom: 14px; }
+  .detail-meta { display: grid; grid-template-columns: 1fr 1fr; }
+}

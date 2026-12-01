@@ -118,6 +118,8 @@ export function mountFloorplanStudio(holder, {
     } else if (message?.type === "floorplan-studio:loaded") {
       clearTimeout(timeout);
       if (!readOnly && message.styleProfile === "neutral") profile.textContent = "当前使用基础材质预览，风格已记录在此版本。";
+    } else if (message?.type === "floorplan-studio:view-unavailable") {
+      profile.textContent = readOnly ? "当前可继续查看 2D 平面图。" : "3D 暂时无法打开，可在 2D 平面继续摆放和保存家具。";
     } else if (message?.type === "floorplan-studio:error") {
       fail(message.message || "当前户型无法加载 3D 工作台。");
     } else if (message?.type === "floorplan-studio:selection") {

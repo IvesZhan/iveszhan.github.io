@@ -4,6 +4,8 @@ import { isDiningTable } from "./scene.js";
 import { finishCreamUpholstery } from "./walk-cream-textiles.js";
 import { makeCreamV6Sofa } from "./walk-cream-v6-sofa.js?v=cream-v6-3";
 
+import { creamAssetKey } from "./cream-assets.js";
+
 function assetType(item) {
   const key = `${item.name} ${item.id}`;
   if (/沙发|sofa/i.test(key)) return "sofa";
@@ -17,7 +19,7 @@ function assetType(item) {
   return null;
 }
 
-export async function loadWalkFurniture({ cream = false } = {}) {
+export async function loadWalkFurniture({ cream = false, collection, items } = {}) {
   const loader = new GLTFLoader();
   const files = {
     sofa: "seoul-sofa", bed: "seoul-bed", "dining-chair": "seoul-dining-chair",
@@ -25,7 +27,14 @@ export async function loadWalkFurniture({ cream = false } = {}) {
   };
   const creamFiles = { sofa: "cream-crescent-sofa", "dining-chair": "cream-arc-chair" };
   const load = (name) => loader.loadAsync(new URL(`./assets/models/${name}.glb`, import.meta.url).href);
-  const results = await Promise.allSettled(Object.entries(files).map(async ([type, file]) => {
+  const slots = Object.entries(collection?.models ?? {});
+  const used = collection && items ? new Set(items.map((item) => creamAssetKey(item, collection.models))) : null;
+  const required = collection ? slots.filter(([key]) => !used || used.has(key)) : Object.entries(files);
+  const results = await Promise.allSettled(required.map(async ([type, file]) => {
+    if (collection) {
+      const model = await loader.loadAsync(new URL(`./assets/${file.path}`, import.meta.url).href);
+      return [type, { scene: model.scene, creamVariant: true }];
+    }
     if (cream && creamFiles[type]) {
       const preferred = await load(creamFiles[type]).catch(() => null);
       if (preferred) return [type, { scene: preferred.scene, creamVariant: true }];
@@ -37,14 +46,15 @@ export async function loadWalkFurniture({ cream = false } = {}) {
   const models = new Map(entries);
   const creamModels = new Map();
   return {
+    missingAssets: required.filter((_, i) => results[i].status === "rejected").map(([type]) => type),
     create(item, { facing, appearance } = {}) {
-      const type = assetType(item);
-      if (appearance?.cream && type === "coffee-table" && Math.max(item.widthM, item.depthM) >= 0.73 &&
+      const type = collection ? creamAssetKey(item, collection.models) : assetType(item);
+      if (!collection && appearance?.cream && type === "coffee-table" && Math.max(item.widthM, item.depthM) >= 0.73 &&
           Math.min(item.widthM, item.depthM) >= 0.39 && item.heightM >= 0.18) return null;
       const model = models.get(type);
       if (!model) return null;
       let template = model.scene;
-      if (type === "sofa" && model.creamVariant && appearance?.visualProfile === "cream-v6") {
+      if (!collection && type === "sofa" && model.creamVariant && appearance?.visualProfile === "cream-v6") {
         if (!creamModels.has("cream-v6-sofa")) creamModels.set("cream-v6-sofa", makeCreamV6Sofa(template));
         template = creamModels.get("cream-v6-sofa");
       } else if (appearance?.cream && !model.creamVariant && (type === "sofa" || type === "bed")) {
@@ -55,20 +65,29 @@ export async function loadWalkFurniture({ cream = false } = {}) {
       rotated.add(template.clone(true));
       const w = item.widthM;
       const d = item.depthM;
-      if ((type === "bed" && w > d) || ((type === "sofa" || type === "dining-table") && d > w)) rotated.rotation.y = Math.PI / 2;
-      if (type === "coffee-table" && w > d) rotated.rotation.y = Math.PI / 2;
-      if (type === "dining-chair" && facing && Math.abs(w / d - 1) <= 0.05 && Math.hypot(...facing) > 0.04) {
+      const axis = collection?.models[type]?.longAxis;
+      if (collection) {
+        if ((axis === "z" && w > d) || (axis === "x" && d > w)) rotated.rotation.y = Math.PI / 2;
+      } else if ((type === "bed" && w > d) || ((type === "sofa" || type === "dining-table") && d > w)) rotated.rotation.y = Math.PI / 2;
+      if (!collection && type === "coffee-table" && w > d) rotated.rotation.y = Math.PI / 2;
+      if (!collection && type === "dining-chair" && facing && Math.abs(w / d - 1) <= 0.05 && Math.hypot(...facing) > 0.04) {
         rotated.rotation.y = Math.atan2(...facing) + item.rotationRad;
       }
       const bounds = new THREE.Box3().setFromObject(rotated, type === "dining-chair" && Boolean(facing));
       const size = bounds.getSize(new THREE.Vector3());
       if (!(size.x > 0 && size.y > 0 && size.z > 0)) return null;
-      const center = bounds.getCenter(new THREE.Vector3());
-      rotated.position.set(-center.x, -bounds.min.y, -center.z);
+      const nativeSize = collection?.models[type]?.nativeSizeM;
+      if (nativeSize) {
+        size.set(nativeSize[0], nativeSize[2], nativeSize[1]);
+      } else {
+        const center = bounds.getCenter(new THREE.Vector3());
+        rotated.position.set(-center.x, -bounds.min.y, -center.z);
+      }
       const group = new THREE.Group();
       group.add(rotated);
       group.position.set(item.center[0], item.bottomM, item.center[1]);
-      group.rotation.y = -item.rotationRad;
+      group.rotation.y = collection && Number.isFinite(item.editorRotationDeg)
+        ? -THREE.MathUtils.degToRad(item.editorRotationDeg) : -item.rotationRad;
       group.scale.set(w / size.x, item.heightM / size.y, d / size.z);
       const meshes = [];
       group.traverse((mesh) => {
@@ -76,12 +95,12 @@ export async function loadWalkFurniture({ cream = false } = {}) {
         const original = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         const cloned = original.map((material) => {
           const finish = material.clone();
-          if (type === "sofa" && /fabric|piping|accent/.test(finish.name)) {
+          if (!collection && type === "sofa" && /fabric|piping|accent/.test(finish.name)) {
             finish.normalScale?.multiplyScalar(1.65);
             if (finish.name === "accent") finish.color.setHex(appearance?.cream ? 0xb99877 : 0x8e8c75);
             finish.roughness = 0.98;
           }
-          if (appearance?.cream && ["sofa", "bed", "dining-chair"].includes(type)) {
+          if (!collection && appearance?.cream && ["sofa", "bed", "dining-chair"].includes(type)) {
             if (finish.name === "fabric") finish.color.setHex(type === "sofa" ? 0xe1cfb6 : 0xd6c2a6);
             if (finish.name === "piping") finish.color.setHex(0xc1ac91);
             if (finish.name === "linen") finish.color.setHex(0xeee0c9);

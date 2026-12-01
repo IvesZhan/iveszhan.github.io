@@ -8,7 +8,7 @@
     <title>3D 设计工作台 · 交换空间</title>
     <link rel="stylesheet" href="./styles.css?v=studio-workspace" />
     <link rel="stylesheet" href="./layout-review/workspace.css?v=cream-v7" />
-    <link rel="stylesheet" href="./studio-workspace.css?v=studio-save-feedback" />
+    <link rel="stylesheet" href="./studio-workspace.css?v=manual-refinement" />
   </head>
   <body class="studio-workspace-page">
     <header class="studio-workspace-header">
@@ -16,6 +16,10 @@
       <div class="studio-workspace-identity">
         <h1 data-studio-title>3D 设计工作台</h1>
         <span class="studio-workspace-version" data-studio-version></span>
+      </div>
+      <div class="studio-workspace-actions">
+        <button type="button" class="layout-action" data-studio-render hidden>房间预览</button>
+        <button type="button" class="layout-action" data-studio-refine hidden>申请精修出图</button>
       </div>
     </header>
     <p class="studio-workspace-status" data-studio-status role="status" aria-atomic="true">正在打开 3D 工作台…</p>
@@ -40,6 +44,6 @@
         </div>
       </form>
     </dialog>
-    <script type="module" src="./studio-workspace.js?v=studio-save-feedback"></script>
+    <script type="module" src="./studio-workspace.js?v=manual-refinement"></script>
   </body>
 </html>

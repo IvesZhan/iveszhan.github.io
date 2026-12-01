@@ -9,7 +9,11 @@ function fitCityProjection(THREE, geometry) {
   for (let i = 0; i < positions.count; ++i) {
     point.fromBufferAttribute(positions, i).sub(center).normalize();
     const azimuth = Math.atan2(-point.x, point.z);
-    const preserved = 1 - THREE.MathUtils.smoothstep(Math.abs(azimuth), Math.PI * 0.30, Math.PI * 0.60);
+    // Keep the registered river view. Spread its horizontal offset across the
+    // rest of the dome; ending the blend at 108° compressed side-view UVs to
+    // 23% of the source angular scale and smeared buildings through side panes.
+    const preserved = 1 - THREE.MathUtils.smoothstep(Math.abs(azimuth), Math.PI * 0.30, Math.PI);
+    const registeredHeight = 1 - THREE.MathUtils.smoothstep(Math.abs(azimuth), Math.PI * 0.30, Math.PI * 0.60);
     if (preserved === 1) continue;
     const registeredU = uv.getX(i);
     let longitude = 0.5 + azimuth / (2 * Math.PI);
@@ -17,7 +21,7 @@ function fitCityProjection(THREE, geometry) {
     longitude += Math.round(registeredU - longitude);
     const latitude = Math.acos(THREE.MathUtils.clamp(point.y, -1, 1)) / Math.PI;
     uv.setXY(i, THREE.MathUtils.lerp(longitude, registeredU, preserved),
-      THREE.MathUtils.lerp(latitude, uv.getY(i), preserved));
+      THREE.MathUtils.lerp(latitude, uv.getY(i), registeredHeight));
   }
   uv.needsUpdate = true;
 }

@@ -1,10 +1,14 @@
 import { containsPoint, isDiningTable, LAYOUT_SCHEMA, loadLayoutScene } from "./scene.js?v=studio-version-save";
 import { createWalkNavigation } from "./walk-navigation.js";
+import { planWalkRoute } from "./walk-route.js";
 
 const MM_PER_M = 1000;
 const DEFAULT_WALL_THICKNESS_M = 0.15;
 const DEFAULT_DOOR_HEIGHT_M = 2.1;
 const GEOMETRY_EPSILON_M = 0.02;
+
+const sofaItem = item => ["sofa", "cornersofa"].includes(item.editorType) || /沙发|sofa|couch/i.test(item.name);
+const livingAccessory = item => ["coffeetable", "rug"].includes(item.editorType) || /茶几|地毯|coffee.?table|\brug\b/i.test(item.name);
 
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const midpoint = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -248,16 +252,21 @@ const DESK = { name: "书桌", widthM: 1.08, depthM: 0.56, heightM: 0.74 };
 const DINING_TABLE = { name: "餐桌", widthM: 1.15, depthM: 0.72, heightM: 0.75, centered: true };
 const DOUBLE_BED = { name: "双人床", widthM: 1.52, depthM: 2.02, heightM: 0.9 };
 const SINGLE_BED = { name: "单人床", widthM: 1.0, depthM: 1.98, heightM: 0.85 };
+const WARDROBE = { name: "双门衣柜", editorType: "wardrobe", widthM: 1.0, depthM: .58, heightM: 2.15 };
+const COUNTER = { name: "厨房操作地柜", editorType: "counter", widthM: 1.65, depthM: .60, heightM: .85 };
+const VANITY = { name: "台盆柜", editorType: "vanity", widthM: .75, depthM: .46, heightM: 1.15 };
+const TOILET = { name: "马桶", editorType: "toilet", widthM: .41, depthM: .69, heightM: .76 };
 const DINING_CHAIR = { widthM: 0.46, depthM: 0.48, heightM: 0.8, bottomM: 0 };
 
 function furnishings(room) {
   const name = room.name.toLowerCase();
-  if (/公卫|主卫|卫生间|浴室|厨房|bathroom|toilet|kitchen/.test(name)) return [];
+  if (/公卫|主卫|卫生间|浴室|bathroom|toilet/.test(name)) return [VANITY, TOILET];
+  if (/厨房|kitchen/.test(name)) return [COUNTER];
   if (/客餐厅|living.{0,8}dining/.test(name)) return [SOFA, DINING_TABLE];
   if (/客厅|起居室|living|lounge/.test(name)) return [SOFA];
   if (/餐厅|餐区|dining/.test(name)) return [DINING_TABLE];
-  if (/儿童房|儿童卧室|kids? room/.test(name)) return [SINGLE_BED];
-  if (/主卧|卧室|次卧|客卧|bedroom/.test(name)) return [DOUBLE_BED];
+  if (/儿童房|儿童卧室|kids? room/.test(name)) return [SINGLE_BED, WARDROBE];
+  if (/主卧|卧室|次卧|客卧|bedroom/.test(name)) return [DOUBLE_BED, WARDROBE];
   if (/书房|家庭办公|study|home office/.test(name)) return [DESK];
   return [];
 }
@@ -323,6 +332,110 @@ function placementBarriers(scene) {
   );
 }
 
+function wallPlacementPoses(scene, room, item) {
+  const poses = [];
+  for (const wall of scene.walls) {
+    if (wall.heightM < item.heightM) continue;
+    const axis = frame(wall.start, wall.end);
+    // A living/dining boundary on a plan can be entirely open. Only use
+    // real wall spans that border the room and exclude doors and low glazing.
+    const holes = scene.openings.filter(o => o.wallId === wall.id && (o.kind !== "window" || o.sillM < item.heightM))
+      .map(o => o.segment.map(p => axis.project(p)[0]).sort((a,b) => a-b)).sort((a,b) => a[0]-b[0]);
+    for (const edge of roomEdges(room.polygon)) {
+      const projections = edge.map(p => axis.project(p)).sort((a,b) => a[0]-b[0]);
+      if (projections.some(([, d]) => Math.abs(d) > wall.thicknessM / 2 + .08) ||
+          Math.abs(dot(frame(...edge).along, axis.along)) < .995) continue;
+      let start = Math.max(0, projections[0][0]);
+      const end = Math.min(axis.length, projections[1][0]);
+      for (const [lo, hi] of [...holes, [end, end]]) {
+        const stop = Math.min(end, lo);
+        if (stop - start >= item.widthM + .08) {
+          const middle = (start + stop) / 2;
+          const edgeGap = wall.thicknessM / 2 + .045;
+          const inside = sign => containsPoint(offset(axis.at(middle), axis.across, sign * edgeGap), room.polygon);
+          if (inside(1) !== inside(-1)) {
+            const sign = inside(1) ? 1 : -1;
+            const spare = stop - start - item.widthM - .08;
+            for (const shift of [0, -.42, .42]) {
+              poses.push({ center: offset(axis.at(middle + shift * spare), axis.across, sign * (edgeGap + item.depthM / 2)),
+                rotationRad: Math.atan2(sign * axis.along[1], sign * axis.along[0]), span: stop - start, shift });
+            }
+          }
+        }
+        start = Math.max(start, hi);
+        if (start >= end) break;
+      }
+    }
+  }
+  return poses.sort((a,b) => b.span - a.span || Math.abs(a.shift) - Math.abs(b.shift));
+}
+
+function livingSet(sofa) {
+  const { rotationRad, roomId } = sofa;
+  const front = [-Math.sin(rotationRad), Math.cos(rotationRad)];
+  const at = metres => offset(sofa.center, front, metres);
+  const coffeeWidth = Math.min(1.14, sofa.widthM * .51);
+  const coffeeDepth = Math.min(.56, coffeeWidth * .54);
+  const coffeeAt = sofa.depthM / 2 + .40 + coffeeDepth / 2;
+  const rugStart = sofa.depthM / 2 - .18;
+  const rugEnd = coffeeAt + coffeeDepth / 2 + .28;
+  const coffee = { name: "茶几", editorType: "coffeetable", widthM: coffeeWidth, depthM: coffeeDepth,
+    heightM: .37, bottomM: 0, center: at(coffeeAt), rotationRad, roomId };
+  const rug = { name: "客厅地毯", editorType: "rug", widthM: sofa.widthM + .30, depthM: rugEnd - rugStart,
+    heightM: .013, bottomM: 0, center: at((rugStart + rugEnd) / 2), rotationRad, roomId };
+  return { coffee, rug, aisle: at(coffeeAt + coffeeDepth / 2 + .39) };
+}
+
+function roomLandings(scene, room) {
+  return scene.openings.filter(o => o.kind !== "window" && !o.excludedReason && o.roomIds.includes(room.id))
+    .flatMap(o => {
+      const axis = frame(...o.segment);
+      return [-1, 1].map(side => offset(axis.at(axis.length / 2), axis.across, side * .48))
+        .filter(point => containsPoint(point, room.polygon));
+    });
+}
+
+function initialLivingSet(scene, room, placed, roomItems, boundary, barriers, sofaSizes = [SOFA, { ...SOFA, widthM: 1.58, depthM: .77 }]) {
+  const sofas = roomItems.filter(sofaItem);
+  if (sofas.length > 1 || roomItems.some(livingAccessory)) return [];
+  const saved = sofas[0];
+  if (saved && (saved.widthM < saved.depthM || saved.editorType === "cornersofa" ||
+      (Number.isFinite(saved.editorRotationDeg) && Math.cos(saved.rotationRad - saved.editorRotationDeg * Math.PI / 180) < .999))) return [];
+  const others = placed.filter(item => item !== saved && item.bottomM < 1.7);
+  const nearFurniture = others.map(item => itemFootprint(item, isDiningTable(item) ? .45 : .06));
+  const fits = item => {
+    const body = itemFootprint(item);
+    return inRoom(body, room.polygon, boundary) && !barriers.some(b => overlapping(body, b)) &&
+      !nearFurniture.some(b => overlapping(body, b));
+  };
+  const roomBounds = { rooms: [room], walls: [] };
+  const landings = roomLandings(scene, room);
+  const unhostedWindows = scene.openings.filter(o => o.kind === "window" && !o.wallId && o.roomIds.includes(room.id));
+  const seeds = saved ? [saved] : sofaSizes.flatMap(shape =>
+    wallPlacementPoses(scene, room, shape).map(({ center, rotationRad }) =>
+      ({ ...shape, center, rotationRad, roomId: room.id, bottomM: 0, editorType: "sofa" })));
+  for (const sofa of seeds) {
+    const { coffee, rug, aisle } = livingSet({ ...sofa, roomId: room.id });
+    if (!saved && (!fits(sofa) || unhostedWindows.some(o => o.sillM < sofa.heightM &&
+      overlapping(itemFootprint(sofa), strip(...o.segment, .6, .05))))) continue;
+    if (!fits(coffee) || !fits(rug)) continue;
+    const additions = saved ? [coffee, rug] : [sofa, coffee, rug];
+    const navigation = createWalkNavigation({ ...scene, items: [...placed, ...additions] }, {radius: .33});
+    if (containsPoint(aisle, room.polygon) && navigation.canOccupy(aisle) &&
+        landings.every(point => planWalkRoute(roomBounds, navigation, point, aisle))) return additions;
+  }
+  return [];
+}
+
+function starterCompanions(scene, sofa) {
+  if (!sofa) return [];
+  const expected = livingSet(sofa);
+  return [expected.coffee, expected.rug].map(({ editorType, center, rotationRad, widthM, depthM }) =>
+    scene.items.find(item => item.id === `starter_${editorType}_${sofa.id}` && item.editorType === editorType &&
+      item.roomId === sofa.roomId && distance(center, item.center) < .002 && Math.abs(rotationRad - item.rotationRad) < .002 &&
+      Math.abs(widthM - item.widthM) < .002 && Math.abs(depthM - item.depthM) < .002)).filter(Boolean);
+}
+
 export function buildInitialLayout(layout) {
   const scene = loadLayoutScene(layout);
   const placed = [...scene.items];
@@ -334,31 +447,69 @@ export function buildInitialLayout(layout) {
     .map((item) => itemFootprint(item, 0.24));
 
   for (const room of scene.rooms) {
-    if (room.excludeFromRoutes || preexisting.has(room.id)) continue;
+    if (room.excludeFromRoutes) continue;
     const selected = furnishings(room);
     if (!selected.length || placed.length >= 700) continue;
     const edges = roomEdges(room.polygon);
     if (!edges.length) continue;
     const boundary = edges.map((edge) => strip(...edge, 0.025));
-    for (const dimensions of selected) {
+    const individual = preexisting.has(room.id) ? [] : selected.filter(dimensions => dimensions !== SOFA);
+    let newDiningTable;
+    for (const dimensions of individual) {
       if (placed.length >= 700) break;
       const { centered, ...shape } = dimensions;
-      const position = candidates(edges, room, dimensions).find((pose) => {
-        const body = itemFootprint({ ...shape, ...pose }, centered ? 0.48 : 0.12);
-        return inRoom(body, room.polygon, boundary) && !barriers.some((barrier) => overlapping(body, barrier)) &&
-          !existing.some((item) => overlapping(body, item));
+      const againstWall = [WARDROBE, COUNTER, VANITY, TOILET].includes(dimensions);
+      const usableArea = { rooms: [room], walls: [] };
+      const landings = againstWall ? roomLandings(scene, room) : [];
+      const sizes = dimensions === COUNTER ? [shape, { ...shape, widthM: 1.0 }] : [shape];
+      const poses = sizes.flatMap(size => (againstWall ? wallPlacementPoses(scene, room, size) : candidates(edges, room, dimensions))
+        .map(({ center, rotationRad }) => ({ ...size, center, rotationRad, roomId: room.id, bottomM: 0 })));
+      const uncertainWindows = againstWall ? scene.openings.filter(o => !o.wallId && o.kind === "window" && o.roomIds.includes(room.id))
+        .map(o => strip(...o.segment, .55, .05)) : [];
+      const item = poses.find(candidate => {
+        const body = itemFootprint(candidate, centered ? .48 : againstWall ? .02 : .12);
+        if (!inRoom(body, room.polygon, boundary) || barriers.some(barrier => overlapping(body, barrier)) ||
+            existing.some(other => overlapping(body, other)) || uncertainWindows.some(window => overlapping(body, window))) return false;
+        const navigation = createWalkNavigation({ ...scene, items: [...placed, candidate] }, againstWall ? { radius: .33 } : {});
+        if (!againstWall) return Boolean(navigation.spawn(room.id));
+        const front = [-Math.sin(candidate.rotationRad), Math.cos(candidate.rotationRad)];
+        const approach = offset(candidate.center, front, candidate.depthM / 2 + .39);
+        return containsPoint(approach, room.polygon) && navigation.canOccupy(approach) &&
+          landings.every(point => planWalkRoute(usableArea, navigation, point, approach));
       });
-      if (!position) continue;
-      const item = { ...shape, ...position, roomId: room.id, bottomM: 0 };
-      const navigation = createWalkNavigation({ ...scene, items: [...placed, item] });
-      if (!navigation.spawn(room.id)) continue;
+      if (!item) continue;
       item.id = uniqueId(null, numberedId("starter_item", placed.length), ids);
       placed.push(item);
       existing.push(itemFootprint(item, 0.24));
+      if (dimensions === DINING_TABLE) newDiningTable = item;
+    }
+    if (selected.includes(SOFA)) {
+      const roomItems = placed.filter(item => item.roomId === room.id || containsPoint(item.center, room.polygon));
+      const group = initialLivingSet(scene, room, placed, roomItems, boundary, barriers);
+      if (group.length && placed.length + group.length <= 700) {
+        const sofa = group.find(sofaItem) ?? roomItems.find(sofaItem);
+        for (const item of group) {
+          const preferred = item === sofa ? null : `starter_${item.editorType}_${sofa.id}`;
+          item.id = uniqueId(preferred, numberedId("starter_item", placed.length), ids);
+          placed.push(item);
+          existing.push(itemFootprint(item, .24));
+        }
+      }
+    }
+    if (newDiningTable) {
+      for (const [index, item] of starterDiningChairs(scene, room, placed, newDiningTable, boundary, barriers).entries()) {
+        item.id = uniqueId(`starter_chair_${newDiningTable.id}_${index + 1}`, numberedId("starter_item", placed.length), ids);
+        item.name = `餐椅 ${index + 1}`;
+        placed.push(item);
+        existing.push(itemFootprint(item, .24));
+      }
     }
   }
   if (placed.length === scene.items.length) return scene;
   const warnings = [...scene.warnings.slice(0, 249), "初始家具采用按尺寸布置的可编辑模型，位置和尺寸可在校对页调整。"];
+  if (placed.slice(scene.items.length).some(({editorType}) => ["vanity", "toilet", "counter"].includes(editorType))) {
+    warnings.splice(Math.min(warnings.length, 249), 1, "厨卫家具为初步摆位，给排水点位和实际设备尺寸需在工作台核对。");
+  }
   return loadLayoutScene({ ...scene, items: placed, warnings });
 }
 
@@ -391,7 +542,7 @@ function chairPositions(table, seats, phase) {
   const local = (x, z) => [table.center[0] + x * Math.cos(angle) - z * Math.sin(angle),
     table.center[1] + x * Math.sin(angle) + z * Math.cos(angle)];
   const create = (x, z, direction) => ({
-    ...DINING_CHAIR, center: local(x, z), rotationRad: angle + direction - Math.PI / 2, roomId: table.roomId,
+    ...DINING_CHAIR, editorType: "chair", center: local(x, z), rotationRad: angle + direction + Math.PI / 2, roomId: table.roomId,
   });
   const gap = DINING_CHAIR.depthM / 2 + 0.07;
   if (table.shape === "round") {
@@ -416,14 +567,65 @@ function chairPositions(table, seats, phase) {
   return chairs;
 }
 
+function starterDiningChairs(scene, room, placed, table, boundary, barriers) {
+  const obstacles = barriers.concat(placed.filter(item => item.bottomM < 1.7).map(item => itemFootprint(item, .025)));
+  const roomBounds = { rooms: [room], walls: [] };
+  const landings = roomLandings(scene, room);
+  const available = 700 - placed.length;
+  for (const seats of [4, 3, 2, 1]) {
+    if (seats > available) continue;
+    const arrangements = [chairPositions(table, seats, 0)];
+    if (seats % 2) arrangements.push(chairPositions(table, seats, .5));
+    if (seats === 2) arrangements.push([...chairPositions(table, 1, 0), ...chairPositions(table, 1, .5)]);
+    for (const chairs of arrangements) {
+      const backs = chairs.map(item => [Math.sin(item.rotationRad), -Math.cos(item.rotationRad)]);
+      // Reserve 20 cm to draw each chair back before sitting down.
+      const bodies = chairs.map((item, i) => itemFootprint({
+        ...item, center: offset(item.center, backs[i], .10), depthM: item.depthM + .20,
+      }, .015));
+      if (bodies.some((body, i) => !inRoom(body, room.polygon, boundary) ||
+          obstacles.some(other => overlapping(body, other)) || bodies.slice(0, i).some(other => overlapping(body, other)))) continue;
+      const navigation = createWalkNavigation({ ...scene, items: [...placed, ...chairs] }, { radius: .33 });
+      const origin = landings[0] || navigation.spawn(room.id);
+      if (!origin) continue;
+      const reachable = point => containsPoint(point, room.polygon) && planWalkRoute(roomBounds, navigation, origin, point);
+      if (!landings.slice(1).every(reachable)) continue;
+      const accessible = chairs.every((item, i) => {
+        const side = [Math.cos(item.rotationRad), Math.sin(item.rotationRad)];
+        const nearBack = offset(item.center, backs[i], item.depthM * .38);
+        return [offset(item.center, backs[i], item.depthM / 2 + .35),
+          offset(nearBack, side, item.widthM / 2 + .35), offset(nearBack, side, -item.widthM / 2 - .35)].some(reachable);
+      });
+      if (accessible) return chairs;
+    }
+  }
+  return [];
+}
+
 function fitRequirement(scene, room, requirement, barriers) {
   const dining = requirement.kind === "dining-table";
-  const match = dining ? isDiningTable : (item) => /沙发|sofa/i.test(item.name);
+  const match = dining ? isDiningTable : sofaItem;
   const existing = scene.items.filter((item) => item.roomId === room.id && match(item));
   if (existing.length > 1) return { reason: "该空间有多件同类家具，需指定要调整哪一件。" };
   const [previous] = existing;
   const shape = requestedShape(requirement, previous);
   if (!shape) return { reason: "给定家具尺寸和座数无法组合，请核对尺寸或座数。" };
+  // A brief can resize the sofa after the first automatic placement. Keep its
+  // generated coffee table and rug with it; independently edited items keep
+  // their saved transforms.
+  const companions = !dining ? starterCompanions(scene, previous) : [];
+  const newLivingGroup = !dining && !previous && furnishings(room).includes(SOFA) &&
+    !scene.items.some(item => (item.roomId === room.id || containsPoint(item.center, room.polygon)) && livingAccessory(item));
+  if (companions.length === 2 || newLivingGroup) {
+    const retained = scene.items.filter(item => item !== previous && !companions.includes(item));
+    if (retained.length + 3 > 700) return { reason: "方案中的家具数量已达到上限。" };
+    const roomItems = retained.filter(item => item.roomId === room.id || containsPoint(item.center, room.polygon));
+    const boundary = roomEdges(room.polygon).map(edge => strip(...edge, .025));
+    const group = initialLivingSet(scene, room, retained, roomItems, boundary, barriers, [shape]);
+    if (group.length !== 3) return { reason: "给定沙发尺寸会挤占客厅家具或通道，需调整尺寸或摆位。" };
+    return { main: group[0], previous, retained, chairs: [], existingChairs: [],
+      companions: group.slice(1).map((item, i) => ({ ...companions[i], ...item })) };
+  }
   const existingChairs = dining && previous ? scene.items.filter((item) =>
     item.roomId === room.id && /餐椅|dining[-_ ]?chair/i.test(item.name) && distance(previous.center, item.center) <= 2) : [];
   const seats = requirement.seats ?? existingChairs.length;
@@ -484,11 +686,14 @@ export function applyFurnitureRequirements(layout, directives) {
     const { main, chairs, previous, existingChairs, retained } = placement;
     const ids = new Set(scene.items.map(({ id }) => id));
     main.id = previous?.id ?? uniqueId(null, numberedId("design_item", scene.items.length), ids);
+    for (const item of placement.companions || []) {
+      item.id ??= uniqueId(`starter_${item.editorType}_${main.id}`, numberedId("starter_item", ids.size), ids);
+    }
     for (const [index, chair] of chairs.entries()) {
       chair.id = existingChairs[index]?.id ?? uniqueId(null, numberedId("design_seat", scene.items.length + index), ids);
       chair.name = existingChairs[index]?.name ?? `餐椅 ${index + 1}`;
     }
-    scene = { ...scene, items: [...retained, main, ...chairs] };
+    scene = { ...scene, items: [...retained, main, ...chairs, ...(placement.companions || [])] };
     const dimensions = main.shape === "round" ? `圆桌直径 ${Math.round(main.widthM * MM_PER_M)} 毫米`
       : `${main.shape === "rectangular" ? "矩形餐桌" : "沙发"} ${Math.round(main.widthM * MM_PER_M)} × ${Math.round(main.depthM * MM_PER_M)} 毫米`;
     applied.push({ roomId: room.id, itemId: main.id, description: `已布置${dimensions}${chairs.length ? `，配 ${chairs.length} 把餐椅` : ""}。` });

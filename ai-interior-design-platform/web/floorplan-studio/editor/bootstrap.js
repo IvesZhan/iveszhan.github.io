@@ -11,14 +11,14 @@ const post = (type, details = {}) => window.parent.postMessage({ type: `floorpla
 function loadClassicEditor() {
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = new URL("./editor-2d.js?v=studio-version-save", import.meta.url);
+    script.src = new URL("./editor-2d.js?v=studio-open", import.meta.url);
     script.onload = resolve;
     script.onerror = reject;
     document.body.append(script);
   });
 }
 
-async function startEditor(design, { view, room }) {
+async function startEditor(design, { view, room, onPlanReady }) {
   window.floorplanStudioDesign = { ...design, coffeeTableFootprint };
   document.body.classList.toggle("editor-embedded", Boolean(design.embedded));
   document.body.classList.toggle("editor-readonly", Boolean(design.readOnly));
@@ -26,10 +26,11 @@ async function startEditor(design, { view, room }) {
   if (!window.floorplanEditorReady) throw new Error("户型编辑器初始化失败。");
   document.body.classList.add("editor-ready");
   status.hidden = true;
+  onPlanReady?.();
   try {
-    await import("./editor-3d.js?v=studio-version-save");
+    await import("./editor-3d.js?v=studio-open");
     const openingIn3D = ["3d", "walk"].includes(view);
-    if (openingIn3D) await window.setView("3d");
+    if (openingIn3D) await window.setView("3d", { immediate: design.embedded === true });
     if (openingIn3D && !document.body.classList.contains("m3d")) throw new Error("当前浏览器无法打开 3D。");
     if (room && design.rooms.some(({ id }) => id === room)) {
       window.select({ kind: "room", id: room });
@@ -38,7 +39,7 @@ async function startEditor(design, { view, room }) {
     if (view === "walk") window.View3D.walk(room);
   } catch (error) {
     document.querySelector('[data-view="3d"]').disabled = true;
-    if (design.embedded) throw error;
+    if (design.embedded) post("view-unavailable");
   }
 }
 
@@ -148,10 +149,14 @@ function connectToPlatform() {
           itemId: selection?.kind === "furn" ? selection.id : null,
           roomId: selection?.kind === "room" ? selection.id : null,
         });
-        await startEditor(design, { view: message.initialMode, room: message.initialRoomId });
-        saveButton.hidden = !canSave;
-        if (!design.readOnly) sendChanges();
-        post("loaded", { styleProfile: design.styleId === "cream" ? "cream" : "neutral" });
+        await startEditor(design, {
+          view: message.initialMode, room: message.initialRoomId,
+          onPlanReady() {
+            saveButton.hidden = !canSave;
+            if (!design.readOnly) sendChanges();
+            post("loaded", { styleProfile: design.styleId === "cream" ? "cream" : "neutral" });
+          },
+        });
       } catch (error) {
         initializationError(error);
       }

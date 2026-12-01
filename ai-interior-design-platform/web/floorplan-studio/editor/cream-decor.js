@@ -1,34 +1,10 @@
-const exterior = new URL('../../layout-review/assets/environment/kloofendal-1k.hdr', import.meta.url);
+import { createWindowExterior } from '../../layout-review/window-exterior.js';
 
-export function createCreamDaylightBackdrop({ THREE, scene, ground }) {
-  let texture;
-  let loading;
-  let enabled = false;
-
-  function show() {
-    if (!enabled) return;
-    scene.background = texture;
-    scene.backgroundIntensity = 0.74;
-    scene.backgroundBlurriness = 0.06;
-    ground.visible = false;
-  }
-
+export function createCreamDaylightBackdrop({ THREE, renderer, scene, ground }) {
+  const exterior = createWindowExterior(THREE, renderer, scene);
   return function updateBackdrop(daylightWalk) {
-    enabled = daylightWalk;
-    ground.visible = true;
-    scene.backgroundIntensity = 1;
-    scene.backgroundBlurriness = 0;
-    if (!enabled) return;
-    if (texture) show();
-    else if (!loading) {
-      loading = import('three/addons/loaders/RGBELoader.js').then(({ RGBELoader }) => {
-        return new RGBELoader().loadAsync(exterior.href);
-      }).then((environment) => {
-        environment.mapping = THREE.EquirectangularReflectionMapping;
-        texture = environment;
-        show();
-      }).catch(() => { /* The neutral sky color remains available. */ });
-    }
+    ground.visible = !daylightWalk;
+    exterior.setVisible(daylightWalk);
   };
 }
 

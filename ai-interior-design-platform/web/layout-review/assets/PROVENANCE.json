@@ -3,10 +3,38 @@
   "author": "Room Studio contributors",
   "license": "Apache-2.0",
   "attribution": "Original Room Studio Seoul collection. No vendor affiliation or replica claim.",
-  "externalAssets": [],
+  "projectAssets": [
+    {
+      "id": "master-bed-drape",
+      "path": "models/master-bed-drape.glb",
+      "source": "scripts/build_master_bedding.py",
+      "method": "Project-authored metre-scale cloth patterns settled over the V2 mattress and upholstered frame with contact constraints. The cotton hem rises across the foot and hangs from two asymmetric corners, with localized rail contact. A gathered throw crosses the bed on the bias with asymmetrical lapped folds. Local scalar and directional cloth visibility is stored per vertex. Fabric photographs are documented in finishes/PROVENANCE.json.",
+      "origin": "mattress-top-center",
+      "mattressSizeMeters": [1.754, 1.9],
+      "triangles": 86464,
+      "bytes": 2456172,
+      "sha256": "4cf1fb4d733f31faaea913e647cbdfb11a6e505c9aa30594cdea04c7e6bf09b4"
+    }
+  ],
+  "externalAssets": [
+    {
+      "id": "slouched-lumbar-cushion",
+      "path": "models/slouched-lumbar-cushion.glb",
+      "source": "https://polyhaven.com/a/throw_pillows_01",
+      "author": "Serhii Khromov",
+      "fabricSource": "https://polyhaven.com/a/knitted_fleece",
+      "fabricAuthors": "colormass and Rico Cilliers",
+      "license": "CC0-1.0",
+      "licenseURL": "https://polyhaven.com/license",
+      "modifications": "Extracted the front pillow01 mesh and original UVs, rotated upright and centered its base. Replaced patterned albedo with a neutral dye on photographed fleece. Combined the original fitted crease normals with the matching fleece yarn relief in one UV atlas.",
+      "triangles": 3238,
+      "bytes": 376040,
+      "sha256": "2601e336c9327bf1a2e35ce7ebcdd35a46a50755e4533ec460bc3b0b9e7c3d86"
+    }
+  ],
   "externalImages": [],
   "aiGeneratedImages": false,
-  "method": "Original code-authored rounded joinery, superellipsoid upholstery, quilt drapes, bentwood shells, turned profiles, pleated shades, and curved botanical surfaces. Analytic tileable PBR textures. No external downloads.",
+  "method": "Original code-authored rounded joinery, superellipsoid upholstery, quilt drapes, bentwood shells, turned profiles, pleated shades, and curved botanical surfaces. Analytic tileable PBR textures. Additional downloaded models carry their own licenses in externalAssets.",
   "sourceLicense": "LICENSE.txt",
   "sources": [
     {

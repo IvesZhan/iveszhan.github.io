@@ -1033,7 +1033,7 @@ const TIPS = () => COARSE
      '3d':tr('单指旋转 · 双指缩放 / 平移 · 点家具或地面编辑 · 点门开关', '1 finger orbits · 2 fingers zoom / pan · tap furniture or floor to edit · tap doors to open')}
   : {'2d':tr('拖动左侧家具到平面图 · 滚轮缩放 · 拖动空白处平移 · T 切换 3D', 'Drag furniture onto the plan · scroll to zoom · drag empty space to pan · T for 3D'),
      '3d':tr('3D 场景与平面方案实时同步 · 右侧面板修改会立即生效 · T 返回 2D', '3D stays in sync with the plan · panel edits apply instantly · T for 2D')};
-async function setView(m){
+async function setView(m, { immediate = false } = {}){
   if (m === viewMode || switching) return;
   if (!window.View3D) return toast(tr('3D 引擎暂时不可用', 'The 3D engine is temporarily unavailable'));
   switching = true;
@@ -1044,7 +1044,7 @@ async function setView(m){
       if (ui.tool !== 'select') setTool('select');
       ui.mA = null;
       document.body.classList.add('m3d');
-      await window.View3D.enter();
+      await window.View3D.enter(immediate);
     } else {
       document.body.classList.remove('m3d');
       await window.View3D.exit();

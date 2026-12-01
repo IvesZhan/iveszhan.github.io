@@ -5,6 +5,30 @@ import { addCreamBedroom } from "./walk-cream-bedroom.js";
 import { addCreamCeiling, createCreamCeilingGlow } from "./walk-cream-ceiling.js?v=cream-v7-interior";
 import { makeCreamMillwork } from "./walk-cream-millwork.js?v=cream-v6-3";
 import { createCreamDetails } from "./walk-cream-details.js";
+import { buildCreamRoomDecor, decorWall } from "./cream-room-decor.js";
+
+export function addSharedCreamDecor(group, layout) {
+  const { meshes, materials } = buildCreamRoomDecor(layout);
+  const palette = new Map();
+  for (const part of meshes) {
+    if (!palette.has(part.material)) {
+      const { color, roughness, metalness, emission = 0 } = materials[part.material];
+      palette.set(part.material, new THREE.MeshStandardMaterial({
+        color, roughness, metalness, emissive: emission ? color : 0, emissiveIntensity: emission, side: THREE.DoubleSide,
+      }));
+    }
+    const indexed = new THREE.BufferGeometry();
+    indexed.setAttribute("position", new THREE.Float32BufferAttribute(part.vertices.flat(), 3));
+    indexed.setIndex(part.triangles.flat());
+    const geometry = part.smooth ? indexed : indexed.toNonIndexed();
+    if (geometry !== indexed) indexed.dispose();
+    geometry.computeVertexNormals();
+    const piece = new THREE.Mesh(geometry, palette.get(part.material));
+    piece.name = part.id;
+    piece.castShadow = piece.receiveShadow = true;
+    group.add(piece);
+  }
+}
 
 export function surfaceMaterial({ color, map = null, roughnessMap = null, normalMap = null, normalScale,
   bumpMap = null, bumpScale = 1, roughness }, properties = {}) {
@@ -422,39 +446,6 @@ function screen(group, scene, cabinet, room, appearance, ceiling) {
   panel(node, 0, width * 0.281 + 0.12, -front * (depth * 0.15 - 0.018), width - 0.02, width * 0.562 - 0.02, 0.003, glass);
 }
 
-function decorWall(scene, room, item, halfWidth) {
-  const [x, z] = item.center;
-  const poses = [];
-  for (const wall of scene.walls) {
-    const [ax, az] = wall.start;
-    const dx = wall.end[0] - ax;
-    const dz = wall.end[1] - az;
-    const length = Math.hypot(dx, dz);
-    if (length < halfWidth * 2 + 0.2) continue;
-    const u = dx / length;
-    const v = dz / length;
-    const along = (x - ax) * u + (z - az) * v;
-    if (along < halfWidth + 0.1 || along > length - halfWidth - 0.1) continue;
-    const distance = (x - ax) * -v + (z - az) * u;
-    if (Math.abs(distance) > 0.88 || Math.abs(distance) < wall.thicknessM / 2) continue;
-    const intersectsOpening = scene.openings.some((opening) => {
-      if (opening.wallId !== wall.id || opening.excludedReason) return false;
-      const [start, end] = opening.segment.map(([px, pz]) => (px - ax) * u + (pz - az) * v).sort((a, b) => a - b);
-      return start < along + halfWidth + 0.08 && end > along - halfWidth - 0.08;
-    });
-    if (intersectsOpening) continue;
-    const side = Math.sign(distance);
-    const probe = wall.thicknessM / 2 + 0.12;
-    if (!containsPoint([ax + along * u - v * probe * side, az + along * v + u * probe * side], room.polygon)) continue;
-    const inset = wall.thicknessM / 2 + 0.008;
-    poses.push({
-      point: [ax + along * u - v * inset * side, az + along * v + u * inset * side],
-      angle: Math.atan2(dz, dx) + (side === -1 ? Math.PI : 0), distance: Math.abs(distance),
-    });
-  }
-  return poses.sort((a, b) => a.distance - b.distance)[0];
-}
-
 function wallMount(group, pose, height = 0) {
   const root = new THREE.Group();
   root.position.set(pose.point[0], height, pose.point[1]);
@@ -646,7 +637,7 @@ export function createWalkFitout({ refined = false } = {}) {
         }
         const seat = items.find((item) => /沙发|sofa/i.test(item.name));
         const coffee = items.find((item) => /茶几|coffee.?table/i.test(item.name));
-        if (seat && coffee) carpet(decor, room, seat, coffee, rugMap, appearance.rug);
+        if (seat && coffee && !items.some((item) => item.editorType === "rug" || /地毯|\brug\b/i.test(item.name))) carpet(decor, room, seat, coffee, rugMap, appearance.rug);
         if (coffee) tabletop(decor, coffee);
         if (seat) {
           const coveWidth = Math.min(3.82, Math.max(seat.widthM, seat.depthM) + 0.86);

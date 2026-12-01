@@ -41,6 +41,8 @@
           <span class="app-account-avatar" data-account-avatar aria-hidden="true"></span>
         </button>
         <div class="app-account-panel" data-account-panel role="menu" hidden>
+          <button type="button" data-my-refinements role="menuitem">我的精修申请</button>
+          <button type="button" data-refinement-admin role="menuitem" hidden>精修管理后台</button>
           <button type="button" data-logout-action role="menuitem">退出登录</button>
         </div>
       </div>
@@ -77,7 +79,7 @@
           <strong data-project-delete-name></strong>
           <span data-project-delete-created hidden></span>
         </p>
-        <p id="projectDeleteDescription">此户型的全部版本将被删除，现有分享链接会失效。删除后无法在工作台恢复。</p>
+        <p id="projectDeleteDescription">删除户型会永久移除全部版本、精修申请、制作副本和交付图片，现有分享链接也会失效。</p>
         <p class="project-delete-error" data-project-delete-error role="alert" hidden></p>
         <div class="project-delete-actions">
           <button class="ghost-action" type="button" data-project-delete-cancel autofocus>取消</button>
@@ -195,6 +197,8 @@
                 <a class="realtime-editor-link" data-open-realtime-editor href="./studio-workspace.html">
                   打开 3D 工作台 <span aria-hidden="true">→</span>
                 </a>
+                <a class="room-render-link" data-apply-refinement hidden>申请精修出图 <span aria-hidden="true">→</span></a>
+                <a class="room-render-link" data-room-render hidden>查看房间预览 <span aria-hidden="true">→</span></a>
               </section>
               <section class="scheme-walkthrough" data-scheme-walkthrough aria-label="实时 3D 查看" hidden>
                 <strong>实时 3D</strong>
@@ -281,86 +285,12 @@
         aria-label="设计师导入生成"
       >
         <div class="import-workflow workbench-workflow input-steps" aria-label="新增方案输入步骤">
-          <section class="workflow-section style-section workbench-style" data-step-card="style" aria-label="风格选择">
-            <div class="workflow-section-head">
-              <strong>风格</strong>
-            </div>
-            <div class="style-scroll">
-              <div class="style-picker" aria-label="选择风格方案">
-                <button class="style-option" type="button" data-style-option="modern" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/modern.jpg" alt="现代简约空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>现代简约</strong><small>黑白灰、满墙收纳、简洁造型</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="cream" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/cream.jpg" alt="现代奶油风空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>现代奶油风</strong><small>暖白浅木、圆润家具、真实柔光</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="vintage" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/vintage.jpg" alt="中古风空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>中古风</strong><small>中浅木色、暖白、低饱和点缀</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="wood" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/wood.jpg" alt="原木风空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>原木风</strong><small>浅木、亚麻、自然低饱和</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="modern_luxury" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/modern_luxury.jpg" alt="现代轻奢空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>现代轻奢</strong><small>石材、金属、精致灯光层次</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="italian" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/italian.jpg" alt="现代意式空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>现代意式</strong><small>石材体块、皮革、克制深浅对比</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="wabi_sabi" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/wabi_sabi.jpg" alt="侘寂风空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>侘寂风</strong><small>大地色、微水泥、肌理留白</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="new_chinese" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/new_chinese.jpg" alt="新中式空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>新中式</strong><small>东方木作、留白、现代中式秩序</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="french" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/french.jpg" alt="轻法式空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>轻法式</strong><small>柔和线条、奶油墙面、浪漫软装</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="scandinavian" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/scandinavian.jpg" alt="北欧风空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>北欧风</strong><small>明亮浅木、生活感、低饱和彩色</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="industrial" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/industrial.jpg" alt="工业风空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>工业风</strong><small>水泥肌理、黑铁、Loft 暖光</small></span>
-                </button>
-                <button class="style-option" type="button" data-style-option="american" aria-pressed="false">
-                  <span class="style-cover">
-                    <img src="./assets/style-covers/american.jpg" alt="美式风空间预览" loading="lazy" />
-                  </span>
-                  <span><strong>美式风</strong><small>护墙线条、壁灯、温厚软装</small></span>
-                </button>
-              </div>
-            </div>
+          <section class="workflow-section style-section workbench-style" aria-label="奶油风设计">
+            <div class="workflow-section-head"><strong>设计风格</strong></div>
+            <figure class="new-plan-style">
+              <img src="./assets/style-covers/cream.jpg" alt="杏白色客厅与浅色织物搭配" />
+              <figcaption><strong>奶油风</strong><small>杏白墙面、柔和窗光与浅色织物</small></figcaption>
+            </figure>
             <label class="idea-field">
               <span>设计想法</span>
               <textarea data-design-idea rows="4" placeholder="例如：客厅沙发 2.4 米 × 90 厘米，餐厅用直径 1.15 米的四人圆桌。"></textarea>
@@ -369,7 +299,7 @@
             <div class="generation-footer">
               <div>
                 <strong>生成方案</strong>
-                <small data-generation-output>默认奶油风，可按户型和设计需求生成可编辑的 3D 首版。</small>
+                <small data-generation-output>按户型和设计想法生成可编辑的奶油风 3D 首版。</small>
               </div>
               <button class="primary-action generate-action" type="button" data-generate-plan disabled>
                 生成 3D 首版
@@ -400,7 +330,7 @@
                       <span data-effect-brief-label>上传效果说明</span>
                     </label>
                   </div>
-                  <small>可选。支持 TXT / MD / DOCX，上传后自动匹配风格并填入设计想法。</small>
+                  <small>可选。支持 TXT / MD / DOCX，可补充房间用途、家具尺寸和收纳需求。</small>
                 </div>
               </div>
               <p class="floor-source-status" data-floor-source-status role="status" hidden></p>
@@ -433,6 +363,6 @@
       </section>
     </div>
 
-    <script src="./app.js?v=realtime-project-delete" type="module"></script>
+    <script src="./app.js?v=manual-refinement" type="module"></script>
   </body>
 </html>

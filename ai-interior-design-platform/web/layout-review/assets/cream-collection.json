@@ -1,0 +1,28 @@
+{
+  "id": "cream-residential-v1",
+  "styleId": "cream",
+  "unit": "m",
+  "models": {
+    "sofa": { "path": "models/cream-crescent-sofa.glb", "longAxis": "x", "editorTypes": ["sofa"], "match": "沙发|sofa", "exclude": "转角|组合|corner", "provenance": "models/CREAM-FURNITURE-PROVENANCE.json" },
+    "bed": { "path": "models/seoul-bed.glb", "longAxis": "z", "editorTypes": ["bed"], "match": "床|\\bbed\\b", "exclude": "床头|床边|床尾|婴儿|bedside|crib|bunk", "provenance": "PROVENANCE.json" },
+    "dining-chair": { "path": "models/cream-arc-chair.glb", "editorTypes": ["chair"], "match": "餐椅|dining[-_ ]?chair", "provenance": "models/CREAM-FURNITURE-PROVENANCE.json" },
+    "dining-table": { "path": "models/seoul-dining-table.glb", "longAxis": "x", "editorTypes": ["table"], "match": "餐桌|dining[-_ ]?table", "exclude": "圆|round", "provenance": "PROVENANCE.json" },
+    "coffee-table": { "path": "models/studio-coffee-table.glb", "longAxis": "z", "editorTypes": ["coffeetable"], "match": "茶几|coffee[-_ ]?table", "provenance": "models/POLY-HAVEN-PROVENANCE.json" },
+    "plant": { "path": "models/studio-plant.glb", "editorTypes": ["plant"], "match": "盆栽|绿植|\\bplant\\b", "provenance": "models/POLY-HAVEN-PROVENANCE.json" },
+    "wardrobe": { "path": "models/cream-fitted-wardrobe.glb", "nativeSizeM": [1.38, 0.56, 2.36], "editorTypes": ["wardrobe"], "match": "衣柜|wardrobe", "exclude": "移门|推拉|sliding", "provenance": "models/CREAM-FIXTURES-PROVENANCE.json" },
+    "nightstand": { "path": "models/cream-fitted-nightstand.glb", "nativeSizeM": [0.44, 0.41, 0.52], "editorTypes": ["nightstand"], "match": "床头柜|床边柜|nightstand|bedside[-_ ]?(table|cabinet)", "provenance": "models/CREAM-FIXTURES-PROVENANCE.json" },
+    "washbasin": { "path": "models/cream-fitted-washbasin.glb", "nativeSizeM": [0.64, 0.42, 1.15], "editorTypes": ["vanity"], "match": "浴室柜|台盆柜|washbasin|bath(room)?[-_ ]?vanity", "exclude": "双盆|双台盆|double|twin", "provenance": "models/CREAM-FIXTURES-PROVENANCE.json" },
+    "toilet": { "path": "models/cream-fitted-toilet.glb", "nativeSizeM": [0.39, 0.61, 0.8], "editorTypes": ["toilet"], "match": "马桶|坐便器|toilet", "exclude": "蹲|squat", "provenance": "models/CREAM-FIXTURES-PROVENANCE.json" },
+    "shower": { "path": "models/cream-fitted-shower.glb", "nativeSizeM": [0.8, 0.8, 2.05], "editorTypes": ["shower"], "match": "淋浴房|shower", "provenance": "models/CREAM-FIXTURES-PROVENANCE.json" },
+    "media-console": { "path": "models/cream-fitted-media-console.glb", "nativeSizeM": [1.9, 0.33, 0.38], "editorTypes": ["tvstand"], "match": "电视柜|media[-_ ]?console|tv[-_ ]?stand", "provenance": "models/CREAM-FIXTURES-PROVENANCE.json" },
+    "kitchen-base": { "path": "models/cream-fitted-kitchen-base.glb", "nativeSizeM": [2.05, 0.6, 0.86], "editorTypes": ["counter"], "match": "橱柜台面|操作地柜|kitchen[-_ ]?(base|counter)", "exclude": "岛台|水槽|灶|island|sink|hob|stove", "provenance": "models/CREAM-FIXTURES-PROVENANCE.json" },
+    "washing-machine": { "path": "models/cream-fitted-washing-machine.glb", "nativeSizeM": [0.6, 0.63, 0.88], "editorTypes": ["washer"], "match": "洗衣机|washing[-_ ]?machine|washer", "exclude": "顶开|波轮|叠放|洗碗|dishwasher|top[-_ ]?load|stack", "provenance": "models/CREAM-FIXTURES-PROVENANCE.json" }
+  },
+  "finishes": {
+    "wall": { "maps": "chalk-plaster", "repeatM": [1, 1], "roughness": 0.94 },
+    "tile": { "maps": "apricot-porcelain-800", "repeatM": [1.6, 1.6], "roughness": 0.36 },
+    "wood": { "maps": "oak-plank", "repeatM": [2.08, 2.08], "roughness": 0.68 },
+    "wet": { "maps": "wet-tile", "repeatM": [1.2, 1.2], "roughness": 0.79 },
+    "rug": { "maps": "woven-cream-rug", "repeatM": [1.7, 1.7], "roughness": 0.97 }
+  }
+}

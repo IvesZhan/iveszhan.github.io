@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js?v=studio-version-save";
 import { loadLayoutScene, toFloorPlan } from "./layout-review/scene.js?v=studio-version-save";
 import { createVrBackgroundMusic } from "./vr-background-music.js";
-import { makeRealtimeStudioUrl, readRealtimeShare, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=floor-image-sources";
+import { makeRealtimeStudioUrl, makeRoomRenderUrl, makeRefinementUrl, readRealtimeShare, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=manual-refinement";
 import { createRealtimeDesignSummary } from "./realtime-design-summary.js?v=studio-version-save";
 
 const vrPreviewSamples = 8;
@@ -121,7 +121,6 @@ const loginSubmitButton = document.querySelector("[data-login-submit]");
 const schemeTabButtons = [...document.querySelectorAll("[data-scheme-tab]")];
 const schemePanes = [...document.querySelectorAll("[data-scheme-pane]")];
 const importStepInputs = [...document.querySelectorAll("[data-import-step]")];
-const styleOptionButtons = [...document.querySelectorAll("[data-style-option]")];
 const designIdeaInput = document.querySelector("[data-design-idea]");
 const generateButton = document.querySelector("[data-generate-plan]");
 const generationStatusPanel = document.querySelector("[data-generation-status]");
@@ -191,8 +190,7 @@ let inlineVrFrameId = 0;
 let inlineVrLastFrameTime = 0;
 let inlineVrGlState = null;
 let manualAdjustmentNotes = {};
-const importSteps = ["floor", "style"];
-const importState = Object.fromEntries(importSteps.map((step) => [step, false]));
+const importState = { floor: false };
 const stylePackages = {
   modern: {
     label: "现代简约",
@@ -535,7 +533,7 @@ const importLayoutButton = document.querySelector("[data-open-import-layout]");
 const importLayoutHolder = document.querySelector("[data-import-layout-review]");
 const schemeLayoutHolder = document.querySelector("[data-scheme-layout-review]");
 const schemeWalkthroughLinks = document.querySelector("[data-scheme-walkthrough]");
-let selectedStyleId = "";
+const newPlanStyleId = "cream";
 let effectBriefDocument = null;
 let isEditingEffectBrief = false;
 let pendingLoginTab = "";
@@ -675,10 +673,25 @@ function applyAuthState() {
   if (!isAccountLoggedIn) {
     closeAccountMenu();
   }
+  document.querySelector("[data-refinement-admin]").hidden = true;
+  if (isAccountLoggedIn) refreshRefinementAccess();
+}
+
+async function refreshRefinementAccess() {
+  const token = sessionStorage.getItem(REALTIME_SESSION_KEY);
+  if (!token) return;
+  try {
+    const result = await requestRealtime(getRealtimeApiBaseUrl(), "/refinement-requests?capabilities=1");
+    if (sessionStorage.getItem(REALTIME_SESSION_KEY) === token) {
+      document.querySelector("[data-refinement-admin]").hidden = result.canManage !== true;
+    }
+  } catch {
+    if (sessionStorage.getItem(REALTIME_SESSION_KEY) === token) document.querySelector("[data-refinement-admin]").hidden = true;
+  }
 }
 
 function handleLoginAction() {
-  if (canUseDesignerWorkspace && APP_CONFIG.api?.realtimeBaseUrl) requireRealtimeLogin(() => {});
+  if (APP_CONFIG.api?.realtimeBaseUrl) requireRealtimeLogin(() => {});
   else openLoginDialog();
 }
 
@@ -795,6 +808,7 @@ function toggleAccountMenu() {
     return;
   }
   const isOpen = accountPanel.hidden;
+  if (isOpen) refreshRefinementAccess();
   accountPanel.hidden = !isOpen;
   accountButton.setAttribute("aria-expanded", String(isOpen));
 }
@@ -816,8 +830,8 @@ async function handleLoginSubmit(event) {
   }
 
   const afterRealtimeLogin = realtimeLoginAction;
-  const useCloudSession = APP_CONFIG.api.cloudAuth || Boolean(afterRealtimeLogin);
-  const loginBase = afterRealtimeLogin ? getRealtimeApiBaseUrl() : getApiBaseUrl();
+  const useCloudSession = Boolean(APP_CONFIG.api.realtimeBaseUrl || APP_CONFIG.api.cloudAuth || afterRealtimeLogin);
+  const loginBase = getRealtimeApiBaseUrl();
   const endpoint = useCloudSession ? `${loginBase}/api/v1/auth/login` : getLoginEndpoint();
   if (!endpoint) {
     setLoginStatus("登录接口待接入，收到接口后会在这里提交账号密码。");
@@ -1177,6 +1191,13 @@ function bindNavigation() {
     toggleAccountMenu();
   });
   accountMenu?.addEventListener("click", (event) => event.stopPropagation());
+  document.querySelector("[data-my-refinements]").addEventListener("click", () => {
+    const open = () => window.location.assign(makeRefinementUrl());
+    if (requireRealtimeLogin(open)) open();
+  });
+  document.querySelector("[data-refinement-admin]").addEventListener("click", () => {
+    window.location.assign("./refinement-admin.html");
+  });
   logoutButton?.addEventListener("click", clearPicWishAccount);
   document.addEventListener("click", closeAccountMenu);
   loginCloseButton?.addEventListener("click", closeLoginDialog);
@@ -1222,10 +1243,6 @@ function bindImportWorkflow() {
     input.addEventListener("change", () => handleImportInputChange(input));
   });
 
-  styleOptionButtons.forEach((button) => {
-    button.addEventListener("click", () => selectStylePackage(button.dataset.styleOption));
-  });
-
   if (effectBriefLabel) {
     effectBriefLabel.dataset.defaultLabel = effectBriefLabel.textContent.trim();
   }
@@ -1264,42 +1281,12 @@ function bindImportWorkflow() {
     importLayoutHolder.textContent = error?.message || "暂时无法打开 3D 校对。";
   }));
   generateButton?.addEventListener("click", handleGeneratePlan);
-  selectStylePackage("cream");
+  updateGenerateState();
   clearAdjustmentsButton?.addEventListener("click", clearCurrentAdjustments);
 }
 
-function selectStylePackage(styleId) {
-  selectedStyleId = stylePackages[styleId] ? styleId : "";
-  importState.style = Boolean(selectedStyleId);
-
-  styleOptionButtons.forEach((button) => {
-    const isSelected = button.dataset.styleOption === selectedStyleId;
-    button.classList.toggle("is-selected", isSelected);
-    button.setAttribute("aria-pressed", String(isSelected));
-  });
-
-  syncDesignIdeaForSelectedStyle();
-  if (!isGeneratingPlan) clearGenerationStatus();
-  updateGenerateState();
-}
-
-function syncDesignIdeaForSelectedStyle() {
-  if (!designIdeaInput || !selectedStyleId) {
-    return;
-  }
-
-  if (!designIdeaInput.value.trim() && effectBriefDocument?.content) {
-    designIdeaInput.value = normalizeEffectBriefText(effectBriefDocument.content);
-  }
-}
-
-function shouldUseEffectBriefAsDesignIdea(styleId) {
-  const briefStyleId = effectBriefDocument?.parsed?.styleId || "";
-  return Boolean(styleId && briefStyleId && styleId === briefStyleId && effectBriefDocument?.content?.trim());
-}
-
 async function handleGeneratePlan() {
-  if (!importState.floor || !importState.style || isGeneratingPlan || rasterIntakeBusy || rasterFloorRequest) {
+  if (!importState.floor || isGeneratingPlan || rasterIntakeBusy || rasterFloorRequest) {
     return;
   }
   const effectBriefParseErrors = getEffectBriefParseErrors();
@@ -1313,14 +1300,14 @@ async function handleGeneratePlan() {
     return;
   }
 
-  const styleId = selectedStyleId;
+  const styleId = newPlanStyleId;
   const stylePackage = stylePackages[styleId];
   const floorFile = selectedFloorFile || importStepInputs.find((input) => input.dataset.importStep === "floor")?.files?.[0];
   if (!stylePackage || !floorFile) {
     setGenerationStatus({
       status: "error",
       title: "方案生成失败",
-      messages: ["请先上传并通过校验一份户型图，再选择风格生成方案。"],
+      messages: ["请先上传并通过校验一份户型图，再生成奶油风方案。"],
     });
     return;
   }
@@ -1341,7 +1328,7 @@ async function handleGeneratePlan() {
 
   try {
     const [{ fromFloorPlan }, { planRealtimeDesign }] = await Promise.all([
-      import("./layout-review/realtime-scene.js?v=studio-version-save"), import("./layout-review/design-plan.js?v=studio-version-save"),
+      import("./layout-review/realtime-scene.js?v=cream-stills"), import("./layout-review/design-plan.js?v=studio-version-save"),
     ]);
     let source = initialSource;
     if (!source) {
@@ -1383,7 +1370,7 @@ async function createProjectDraftFromBackend(file, styleId, stylePackage) {
     throw new Error("未配置本地后端地址，无法生成第一版方案。");
   }
 
-  const effectiveStyleId = stylePackages[styleId] ? styleId : (effectBriefDocument?.parsed?.styleId || "cream");
+  const effectiveStyleId = stylePackages[styleId] ? styleId : newPlanStyleId;
   const effectiveStylePackage = stylePackages[effectiveStyleId] || stylePackage;
   const briefText = buildDesignBriefText(file, effectiveStylePackage);
   const intent = buildGenerationIntent(file, effectiveStyleId, effectiveStylePackage);
@@ -1595,7 +1582,7 @@ function buildGenerationIntent(file, styleId, stylePackage) {
 function buildDesignBriefText(file, stylePackage) {
   const projectName = normalizeProjectName(file.name);
   const idea = designIdeaInput?.value.trim();
-  const effectBriefText = shouldUseEffectBriefAsDesignIdea(selectedStyleId) ? effectBriefDocument?.content?.trim() : "";
+  const effectBriefText = effectBriefDocument?.content?.trim() || "";
   const ideaDuplicatesBrief = effectBriefText && normalizeEffectBriefText(idea) === normalizeEffectBriefText(effectBriefText);
   const wholeHomeBrief = ideaDuplicatesBrief
     ? "以效果说明文档为主生成第一版方案。"
@@ -1603,9 +1590,9 @@ function buildDesignBriefText(file, stylePackage) {
 
   return [
     `项目名称：${projectName}`,
-    effectBriefText ? "效果说明文档：" : "",
-    effectBriefText || "",
     `设计风格：${stylePackage.label}`,
+    effectBriefText ? "用户效果说明文档：" : "",
+    effectBriefText || "",
     stylePackage.defaultTemplate ? `风格模板：${stylePackage.defaultTemplate.label}` : "",
     stylePackage.defaultTemplate?.adjustable?.length ? `模板可调整项：${stylePackage.defaultTemplate.adjustable.join("、")}` : "",
     "重点空间：",
@@ -1623,7 +1610,7 @@ function buildGeneratedSampleFromDraft(draft, stylePackage, file) {
   const rooms = buildDraftRooms(draft, styleLabel, name, file.name, stats);
   const plannedScenes = buildPlannedScenes(draft, styleLabel, name);
   const floorPlanScene = rooms[0];
-  const sampleId = `ai-${slugifyProjectId(name)}-${draft?.design_plan?.style || selectedStyleId || "style"}`;
+  const sampleId = `ai-${slugifyProjectId(name)}-${draft?.design_plan?.style || newPlanStyleId}`;
 
   return {
     id: sampleId,
@@ -1639,7 +1626,7 @@ function buildGeneratedSampleFromDraft(draft, stylePackage, file) {
     rooms: [floorPlanScene],
     initialScenes: [floorPlanScene],
     plannedScenes,
-    generationIntent: draft?.render_spec?.metadata?.generation_intent || buildGenerationIntent(file, selectedStyleId, stylePackage),
+    generationIntent: draft?.render_spec?.metadata?.generation_intent || buildGenerationIntent(file, newPlanStyleId, stylePackage),
     externalPanoramaImport: buildGeneratedSamplePanoramaImport(sampleId, name, draft),
     adjustments: [],
     versions: [],
@@ -1660,7 +1647,7 @@ function buildGeneratedSamplePanoramaImport(sampleId, projectName, draft) {
     project: sampleId,
     projectName,
     sourceProvider: "structure_first_pipeline",
-    style: draft?.design_plan?.style || selectedStyleId || "modern_minimal",
+    style: draft?.design_plan?.style || newPlanStyleId,
     generationIntent: draft?.render_spec?.metadata?.generation_intent || null,
     maxScenes: Math.max(visualTaskCount || panoramaShotCount || 1, 1),
     outputWidth: 4096,
@@ -2909,6 +2896,7 @@ async function handleEffectBriefUpload(files = effectBriefInput?.files) {
     }
 
     const parsed = parseEffectBriefDocument(content, result.design_brief);
+    const previousContent = effectBriefDocument?.content;
     effectBriefDocument = {
       fileName: file.name,
       fileSize: file.size,
@@ -2918,7 +2906,7 @@ async function handleEffectBriefUpload(files = effectBriefInput?.files) {
       messages: result.messages || [],
       uploadedAt: new Date(),
     };
-    applyEffectBriefToInputs(content);
+    applyEffectBriefToInputs(content, previousContent);
     isEditingEffectBrief = false;
     renderEffectBriefStrip();
     renderEffectBriefViewer();
@@ -3043,6 +3031,7 @@ function toggleEffectBriefEditing() {
   if (isEditingEffectBrief) {
     const content = normalizeEffectBriefText(effectBriefEditor?.value || "");
     const parsed = parseEffectBriefDocument(content);
+    const previousContent = effectBriefDocument?.content;
     effectBriefDocument = {
       ...effectBriefDocument,
       content,
@@ -3050,7 +3039,7 @@ function toggleEffectBriefEditing() {
       parsed,
       editedAt: new Date(),
     };
-    applyEffectBriefToInputs(content);
+    applyEffectBriefToInputs(content, previousContent);
     isEditingEffectBrief = false;
     renderEffectBriefStrip();
     renderEffectBriefViewer();
@@ -3109,9 +3098,6 @@ function parseEffectBriefDocument(content, backendDesignBrief = null) {
   const floorHeight = parseEffectBriefHeight(floorHeightText);
   const errors = [];
 
-  if (styleText && !styleId) {
-    errors.push(`效果说明中的风格“${styleText}”未匹配到当前可选风格。`);
-  }
   if (areaText && !areaM2) {
     errors.push(`效果说明中的户型面积“${areaText}”无法解析。`);
   }
@@ -3119,7 +3105,7 @@ function parseEffectBriefDocument(content, backendDesignBrief = null) {
     errors.push(`效果说明中的层高“${floorHeightText}”无法解析。`);
   }
 
-  errors.push(...compareEffectBriefParserResults({ styleId, areaM2, floorHeight }, backendDesignBrief));
+  errors.push(...compareEffectBriefParserResults({ areaM2, floorHeight }, backendDesignBrief));
 
   return {
     styleText,
@@ -3187,15 +3173,6 @@ function compareEffectBriefParserResults(parsed, backendDesignBrief) {
   }
 
   const errors = [];
-  if (parsed.styleId) {
-    const backendStyleId = inferStyleIdFromEffectBrief(backendDesignBrief.raw_text || backendDesignBrief.design_style || "", backendDesignBrief.design_style);
-    if (!backendStyleId) {
-      errors.push("后端未能解析出效果说明中的设计风格。");
-    } else if (backendStyleId !== parsed.styleId) {
-      errors.push(`前后端风格解析不一致：前端为 ${stylePackages[parsed.styleId]?.label || parsed.styleId}，后端为 ${backendDesignBrief.design_style}。`);
-    }
-  }
-
   if (parsed.areaM2) {
     const backendArea = parseEffectBriefArea(backendDesignBrief.area);
     if (!backendArea) {
@@ -3235,40 +3212,12 @@ function getEffectBriefParseErrors() {
   return effectBriefDocument?.parsed?.errors || [];
 }
 
-function applyEffectBriefToInputs(content) {
-  const normalizedContent = normalizeEffectBriefText(content);
-  const detectedStyleId = effectBriefDocument?.parsed?.styleId || detectStyleFromEffectBrief(normalizedContent);
-  if (detectedStyleId) {
-    selectStylePackage(detectedStyleId);
-    return;
+function applyEffectBriefToInputs(content, previousContent) {
+  if (designIdeaInput && (!designIdeaInput.value.trim() || designIdeaInput.value.trim() === previousContent)) {
+    designIdeaInput.value = normalizeEffectBriefText(content);
   }
-
-  if (designIdeaInput) {
-    designIdeaInput.value = normalizedContent;
-  }
-
-  if (effectBriefDocument?.parsed?.styleText) {
-    clearSelectedStylePackage();
-    return;
-  }
-
   clearGenerationStatus();
   updateGenerateState();
-}
-
-function clearSelectedStylePackage() {
-  selectedStyleId = "";
-  importState.style = false;
-  styleOptionButtons.forEach((button) => {
-    button.classList.remove("is-selected");
-    button.setAttribute("aria-pressed", "false");
-  });
-  updateGenerateState();
-}
-
-function detectStyleFromEffectBrief(content) {
-  const explicitStyle = content.match(/(?:设计风格|装修风格|风格)\s*[:：]\s*([^\n，,。；;]+)/);
-  return inferStyleIdFromEffectBrief(content, explicitStyle?.[1]);
 }
 
 function inferStyleIdFromEffectBrief(content, explicitStyleText = "") {
@@ -3367,8 +3316,7 @@ function validateDraftAgainstEffectBrief(draft) {
 
   const errors = [];
   const designBrief = draft?.design_brief || {};
-  const expectedStyleId = selectedStyleId || parsed.styleId || "";
-  const shouldValidateBriefDetails = shouldUseEffectBriefAsDesignIdea(expectedStyleId);
+  const expectedStyleId = newPlanStyleId;
   if (expectedStyleId) {
     const generatedStyleId = String(draft?.design_plan?.style || "").toLowerCase();
     if (generatedStyleId !== expectedStyleId) {
@@ -3376,7 +3324,7 @@ function validateDraftAgainstEffectBrief(draft) {
     }
   }
 
-  if (shouldValidateBriefDetails && parsed.areaM2) {
+  if (parsed.areaM2) {
     const parsedArea = parseEffectBriefArea(designBrief.area);
     if (!parsedArea) {
       errors.push("后端生成结果缺少效果说明中的户型面积。");
@@ -3385,7 +3333,7 @@ function validateDraftAgainstEffectBrief(draft) {
     }
   }
 
-  if (shouldValidateBriefDetails && parsed.floorHeight) {
+  if (parsed.floorHeight) {
     const briefHeight = Number(designBrief.floor_height);
     const floorPlanHeight = Number(draft?.floor_plan?.floor_height);
     const renderHeight = Number(draft?.render_spec?.floor_height);
@@ -3456,14 +3404,14 @@ async function importLidarFloor(file, runId) {
     selectedFloorFile = file;
     importLayoutButton.hidden = false;
     const roomCount = scene.rooms.length;
-    setFloorValidation({ status: roomCount ? "valid" : "invalid", title: "已读取 LiDAR 户型",
+    setFloorValidation({ status: roomCount ? "valid" : "invalid", title: data.schema === "layout-review/v1" ? "已读取可编辑户型" : "已读取 LiDAR 户型",
       messages: [`${roomCount} 个封闭空间 · ${scene.walls.length} 段墙体 · ${scene.items.length} 件家具`,
         ...(roomCount ? [] : ["当前可校对墙体，生成空间方案前需补齐房间轮廓。"])] });
     renderFloorPreview(buildDrawingFromFloorPlan(toFloorPlan(scene)), file.name);
   } catch (error) {
     if (runId !== floorValidationRunId) return;
     selectedFloorFile = null;
-    setFloorValidation({ status: "invalid", title: "无法导入 LiDAR 户型", messages: [error?.message || "请检查户型文件。"] });
+    setFloorValidation({ status: "invalid", title: "无法导入户型数据", messages: [error?.message || "请检查户型文件。"] });
     clearFloorPreview();
   }
   updateGenerateState();
@@ -3867,7 +3815,7 @@ async function renderApiFloorPreview(file, runId) {
   try {
     const formData = new FormData();
     formData.append("file", file);
-    formData.append("style", selectedStyleId || "cream");
+    formData.append("style", newPlanStyleId);
 
     const response = await apiFetch(`${getApiBaseUrl()}/api/v1/projects/from-dxf`, {
       method: "POST",
@@ -4025,7 +3973,7 @@ function requireRealtimeLogin(action) {
   if (sessionStorage.getItem(REALTIME_SESSION_KEY)) return true;
   openLoginDialog();
   realtimeLoginAction = action;
-  setLoginStatus("请登录设计师账号，方案将保存在你的工作台。", "info");
+  setLoginStatus("请登录交换空间账号。", "info");
   return false;
 }
 
@@ -4201,6 +4149,18 @@ function openRequestedRealtimeProject() {
   const query = new URLSearchParams(window.location.search);
   const projectId = query.get("project");
   const versionId = query.get("version");
+  if (query.get("view") === "refinement") {
+    const open = () => window.location.replace(makeRefinementUrl(projectId, versionId));
+    if (requireRealtimeLogin(open)) open();
+    return;
+  }
+  if (query.get("view") === "refinement-admin") {
+    const url = new URL("./refinement-admin.html", window.location.href);
+    if (query.has("request")) url.searchParams.set("request", query.get("request"));
+    const open = () => window.location.replace(url);
+    if (requireRealtimeLogin(open)) open();
+    return;
+  }
   if (!projectId) return;
   if (!/^rt-[a-f0-9]{32}$/.test(projectId) || (versionId && !/^rv-[a-f0-9]{32}$/.test(versionId))) {
     showRealtimeProjectError(new Error("找不到该方案，请从方案库打开 3D 版本。"));
@@ -5584,8 +5544,7 @@ function normalizeDxfLayer(layer) {
 
 function updateGenerateState() {
   syncRasterSourceControls();
-  const completedCount = importSteps.filter((step) => importState[step]).length;
-  const isReady = completedCount === importSteps.length;
+  const isReady = importState.floor;
   const hasEffectBriefParseErrors = getEffectBriefParseErrors().length > 0;
 
   document.querySelectorAll("[data-step-card]").forEach((card) => {
@@ -5753,7 +5712,7 @@ function renderSampleList() {
         </span>
         <span class="project-meta" aria-label="创建流程">
           <span>上传户型图</span>
-          <span>选择风格</span>
+          <span>生成奶油风首版</span>
         </span>
       </span>
     `;
@@ -5966,6 +5925,14 @@ function renderScheme() {
   realtimeEditorEntry.hidden = !canEditRealtime;
   if (canEditRealtime) realtimeEditorLink.href = makeRealtimeStudioUrl(sample.id, activeVersion.id);
   else realtimeEditorLink.removeAttribute("href");
+  const refinementLink = realtimeEditorEntry.querySelector("[data-apply-refinement]");
+  refinementLink.hidden = !canEditRealtime;
+  if (canEditRealtime) refinementLink.href = makeRefinementUrl(sample.id, activeVersion.id);
+  else refinementLink.removeAttribute("href");
+  const roomRenderLink = realtimeEditorEntry.querySelector("[data-room-render]");
+  roomRenderLink.hidden = !canEditRealtime || activeVersion.styleId !== "cream";
+  if (!roomRenderLink.hidden) roomRenderLink.href = makeRoomRenderUrl(sample.id, activeVersion.id);
+  else roomRenderLink.removeAttribute("href");
 
   renderSceneTabs(detailRoomTabs, realtime || previewVrAvailable ? [] : scenes, activeRoomId, (sceneId) => {
     activeRoomId = sceneId;

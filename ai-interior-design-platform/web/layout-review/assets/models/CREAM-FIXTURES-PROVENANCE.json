@@ -1,0 +1,91 @@
+{
+  "source": "apps/web/assets/projects/jindi-v2-walk/scene.glb",
+  "sourceSha256": "08c09b718a5b118d59011a3f5d54efa22b87a7890b0b8e16b58890b9864a89f7",
+  "layout": "apps/web/assets/projects/jindi-v2-walk/layout.json",
+  "geometry": "Project-authored shared-scene furniture and integral fixtures. For standalone use, the nightstand casing meets the oak top, washer controls project from the enamel, and the kitchen base uses the uncut stone worktop from the matching fmwxk4lap27 run.",
+  "textureSource": "Poly Haven oak_veneer_01 normal, CC0, https://polyhaven.com/a/oak_veneer_01; embedded image bytes retained.",
+  "coordinates": "Metres, +Y up, +Z front. Each object's saved world transform is removed from its vertices; the pivot is the original footprint centre at its saved base elevation. nativeSizeM is width, depth, height and excludes fixtures above the cabinet such as mirrors.",
+  "rebuild": "npm install --prefix /tmp/cream-furniture-tools --no-save @gltf-transform/core@4.3.0 @gltf-transform/extensions@4.3.0 @gltf-transform/functions@4.3.0 && NODE_PATH=/tmp/cream-furniture-tools/node_modules node scripts/extract_cream_furniture.cjs",
+  "verification": "The extractor checks selected integral parts, saved dimensions and mesh footprints. Re-run and compare the output file and texture SHA-256 values.",
+  "assets": {
+    "wardrobe": {
+      "itemId": "fmwxk3cu817",
+      "file": "models/cream-fitted-wardrobe.glb",
+      "parts": 6,
+      "materials": 3,
+      "textures": [
+        {
+          "name": "oak_veneer_01_nor_gl_2k",
+          "sha256": "e74a9d3ddcd86473a21815a28464f4dac4ceb8f86e7f170226dede8ed70d8eb9"
+        }
+      ],
+      "sha256": "7adb4bc1317cd4e66efd6b26dd4472e445fdd8d0eee1f7a743d17dbeee6806ed"
+    },
+    "nightstand": {
+      "itemId": "fmwxk379415",
+      "file": "models/cream-fitted-nightstand.glb",
+      "parts": 7,
+      "materials": 3,
+      "textures": [
+        {
+          "name": "oak_veneer_01_nor_gl_2k",
+          "sha256": "e74a9d3ddcd86473a21815a28464f4dac4ceb8f86e7f170226dede8ed70d8eb9"
+        }
+      ],
+      "sha256": "6a370c7691a27c53ed89637bc7f6d5f599ca90b269716ab5581e08d065fefbd4"
+    },
+    "washbasin": {
+      "itemId": "fmwxk4y6731",
+      "file": "models/cream-fitted-washbasin.glb",
+      "parts": 14,
+      "materials": 6,
+      "textures": [
+        {
+          "name": "oak_veneer_01_nor_gl_2k",
+          "sha256": "e74a9d3ddcd86473a21815a28464f4dac4ceb8f86e7f170226dede8ed70d8eb9"
+        }
+      ],
+      "sha256": "a780cf248b71bc4e457f25f513ad96dc6f7e8d7940a1534c695b44c11286c938"
+    },
+    "toilet": {
+      "itemId": "fmwxk4vak30",
+      "file": "models/cream-fitted-toilet.glb",
+      "parts": 4,
+      "materials": 3,
+      "textures": [],
+      "sha256": "af871e74655d90d03e81864eb37824b452d41685bbe7dbfeece851a83dd04232"
+    },
+    "shower": {
+      "itemId": "fmwxk4sew29",
+      "file": "models/cream-fitted-shower.glb",
+      "parts": 9,
+      "materials": 3,
+      "textures": [],
+      "sha256": "f875698854cefa7732622baa7631ecfa94e07bbcfffb9235b30c96416ff7ebb4"
+    },
+    "media-console": {
+      "itemId": "fmwxk1j8p3",
+      "file": "models/cream-fitted-media-console.glb",
+      "parts": 9,
+      "materials": 3,
+      "textures": [],
+      "sha256": "fdd474aadd5e6ebdcc9d33e5e816654224990b066b5d7facab7eb0b466b63234"
+    },
+    "kitchen-base": {
+      "itemId": "fmwxk4isw26",
+      "file": "models/cream-fitted-kitchen-base.glb",
+      "parts": 9,
+      "materials": 3,
+      "textures": [],
+      "sha256": "0e35eddb835e42dbe6f433e498704929d9f6e781c203df3b337d336db37ff848"
+    },
+    "washing-machine": {
+      "itemId": "v2-laundry-washer",
+      "file": "models/cream-fitted-washing-machine.glb",
+      "parts": 9,
+      "materials": 4,
+      "textures": [],
+      "sha256": "88868b3cef686c415e58dbb7243a0d288c2960db4e4454a7d1425989b349a047"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import * as THREE from "./vendor/three.module.min.js";
 import { containsPoint, getLayoutBounds } from "./scene.js";
 import { RectAreaLightUniformsLib } from "./vendor/addons/lights/RectAreaLightUniformsLib.js";
+import { buildCornerRoomBounce, skySegments } from "./shared-scene-daylight-bounce.js";
 
 const schema = "shared-interior-irradiance/v1";
 const bandCount = 9;
@@ -21,10 +22,11 @@ const lightingShader = `
   uniform sampler2D sharedRoomField;
   uniform vec4 sharedProbeBounds;
   uniform vec2 sharedProbeSize;
+  uniform float sharedFieldBands;
   vec3 readSharedProbeBand(vec2 cell, float band) {
     return texture2D(sharedProbeField, vec2(
       (cell.x + 0.5) / sharedProbeSize.x,
-      (cell.y + 0.5 + band * sharedProbeSize.y) / (9.0 * sharedProbeSize.y)
+      (cell.y + 0.5 + band * sharedProbeSize.y) / (sharedFieldBands * sharedProbeSize.y)
     )).rgb;
   }
   vec2 sharedProbeCell(vec2 position) {
@@ -56,6 +58,18 @@ const lightingShader = `
   }
 `;
 
+const cornerBounceShader = `
+  vec3 readCornerBounceLayer(vec2 cell, vec3 n, float band) {
+    return readSharedProbeBand(cell, band) + n.x * readSharedProbeBand(cell, band + 1.0) +
+      n.y * readSharedProbeBand(cell, band + 2.0) + n.z * readSharedProbeBand(cell, band + 3.0);
+  }
+  vec3 readCornerRoomBounce(vec2 side, vec3 n) {
+    vec2 cell = sharedProbeCell(side);
+    float t = clamp((vSharedProbePosition.y - 0.65) / 1.4, 0.0, 1.0);
+    return max(vec3(0.0), mix(readCornerBounceLayer(cell, n, 9.0), readCornerBounceLayer(cell, n, 13.0), t));
+  }
+`;
+
 function validVector(vector) {
   return Array.isArray(vector) && vector.length === 3 &&
     vector.every((value) => Number.isFinite(value) && Math.abs(value) <= 1000);
@@ -79,13 +93,12 @@ function probeWeights(x, z, candidates, gain) {
   return candidates.map((probe, index) => [probe, gain * weights[index] / total]);
 }
 
-function lightingField(scene, probes, openRoomIds, relitRooms) {
+function lightingField(scene, probes, openRoomIds, relitRooms, cream) {
   const { minX, minZ, maxX, maxZ } = getLayoutBounds(scene);
   const spanX = Math.max(maxX - minX, 0.1);
   const spanZ = Math.max(maxZ - minZ, 0.1);
   const width = THREE.MathUtils.clamp(Math.ceil(spanX / 0.18) + 1, 2, 96);
   const height = THREE.MathUtils.clamp(Math.ceil(spanZ / 0.18) + 1, 2, 96);
-  const data = new Uint16Array(width * height * bandCount * 4);
   const rooms = new Uint8Array(width * height * 2);
   const roomNumbers = new Map(scene.rooms.map(({ id }, index) => [id, index + 1]));
   const byRoom = new Map();
@@ -106,6 +119,16 @@ function lightingField(scene, probes, openRoomIds, relitRooms) {
       roomNumbers.set(id, sharedNumber);
     }
   }
+  const sky = cream ? skyOpenings(scene, probes, roomNumbers, openRoomIds) : [];
+  const cornerFields = new Map();
+  for (const room of scene.rooms) {
+    const panes = sky.filter(pane => pane.roomId === room.id);
+    if (!panes.some(pane => pane.corner)) continue;
+    const bounce = buildCornerRoomBounce(scene, room, panes);
+    if (bounce) cornerFields.set(room.id, bounce);
+  }
+  const fieldBands = bandCount + (cornerFields.size ? 8 : 0);
+  const data = new Uint16Array(width * height * fieldBands * 4);
   const passages = scene.openings.filter(({ kind, roomIds }) =>
     kind !== "window" && roomIds.length === 2 && roomIds.every((id) => byRoom.has(id)));
   for (let j = 0; j < height; j++) {
@@ -116,7 +139,19 @@ function lightingField(scene, probes, openRoomIds, relitRooms) {
       const maskIndex = (j * width + i) * 2;
       rooms[maskIndex] = roomNumbers.get(room?.id) ?? 0;
       // Separate daylight-led bedrooms from the fully lit wet rooms.
-      if (relitRooms.has(room?.id)) rooms[maskIndex + 1] = room.id.endsWith("-bath") ? 255 : 128;
+      if (relitRooms.has(room?.id)) rooms[maskIndex + 1] = room.id.endsWith("-bath") ? 254 : 128;
+      const bounce = cornerFields.get(room?.id);
+      if (bounce) {
+        // The low bit marks rooms with a reconstructed diffuse daylight field.
+        rooms[maskIndex + 1] |= 1;
+        for (const [layer, y] of [0.65, 2.05].entries()) {
+          const coefficients = bounce(x, y, z);
+          for (let band = 0; band < 4; band++) {
+            const offset = (width * (height * (bandCount + layer * 4 + band) + j) + i) * 4;
+            for (let c = 0; c < 3; c++) data[offset + c] = THREE.DataUtils.toHalfFloat(coefficients[band * 3 + c]);
+          }
+        }
+      }
       const primary = byRoom.get(room?.id) ?? [];
       let selected = primary;
       let secondary = [];
@@ -151,7 +186,7 @@ function lightingField(scene, probes, openRoomIds, relitRooms) {
       }
     }
   }
-  const texture = new THREE.DataTexture(data, width, height * bandCount, THREE.RGBAFormat, THREE.HalfFloatType);
+  const texture = new THREE.DataTexture(data, width, height * fieldBands, THREE.RGBAFormat, THREE.HalfFloatType);
   texture.minFilter = THREE.LinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
@@ -162,7 +197,8 @@ function lightingField(scene, probes, openRoomIds, relitRooms) {
   return {
     texture,
     roomTexture,
-    roomNumbers,
+    sky, fieldBands,
+    hasCornerBounce: cornerFields.size > 0,
     bounds: new THREE.Vector4(minX, minZ, 1 / spanX, 1 / spanZ),
     size: new THREE.Vector2(width, height),
   };
@@ -254,13 +290,23 @@ function skyOpenings(scene, probes, roomNumbers, openRoomIds) {
     if (open.has(room) || !roomNumbers.has(room)) continue;
     const deficit = Math.max(0, daylight - mean(levels.get(room) || [0]));
     if (deficit < 0.05) continue;
-    const [[x0, z0], [x1, z1]] = aperture.segment;
-    result.push({
-      edge: new THREE.Vector4(x0, z0, x1, z1),
-      // A Lambert-facing fully open hemisphere has a unit form factor.
-      sky: new THREE.Vector4(aperture.sillM, aperture.sillM + aperture.heightM,
-        roomNumbers.get(room), deficit * Math.PI),
-    });
+    const corner = Boolean(aperture.curve);
+    // The room-centre probe is well behind the corner glazing. Restore the
+    // bright broad sky visible around the return without altering the sun or
+    // windows in other rooms. Intensity was matched against the design view.
+    const radiance = deficit * Math.PI * (corner ? 3.05 : 1.0);
+    const segments = skySegments(aperture);
+    for (const [index, [[x0, z0], [x1, z1]]] of segments.entries()) {
+      // The return faces a different sector of the sky. Fit that sector's
+      // radiance separately: it occupies a large angle at the window-side
+      // headwall and a very small angle at the wardrobe and the far wall.
+      const curvedPane = corner && index < segments.length - 1;
+      const paneRadiance = radiance * (curvedPane ? 2.65 : 1.0);
+      result.push({
+        edge: new THREE.Vector4(x0, z0, x1, z1), corner, roomId: room,
+        sky: new THREE.Vector4(aperture.sillM, aperture.sillM + aperture.heightM, roomNumbers.get(room), paneRadiance),
+      });
+    }
   }
   return result;
 }
@@ -292,7 +338,11 @@ const skyOpeningShader = `
       if (dot(form, a) < 0.) form = -form;
       float len = length(form);
       apertureCoverage += len;
-      amount += sky.w * max((len * len + dot(n, form)) / (len + 1.), 0.);
+      float paneIrradiance = sky.w * max((len * len + dot(n, form)) / (len + 1.), 0.);
+      #ifdef CLOTH_WINDOW_VISIBILITY
+        paneIrradiance *= clothWindowTransmission(form / max(len, 0.000001));
+      #endif
+      amount += paneIrradiance;
     }
     return amount * vec3(0.91, 0.97, 1.0);
   }
@@ -454,6 +504,10 @@ function applyWallShader(shader, texture) {
         // gradients but let live fixtures reach the plaster and tile.
         float bakedWeight = smoothstep(0.82, 0.995, vSharedWallAtlas.z) *
           (1.0 - 0.82 * sharedRelit + 0.14 * sharedNorthBedroom);
+        // These charts predate the headboard, prints and bedside dressing.
+        // Retain their architectural bounce; let current geometry cast live
+        // sun shadows on the lit side of the bedroom wall and reveals.
+        if (sharedCornerRoom) bakedWeight *= 0.82;
         if (bakedWeight > 0.0) {
           vec3 baked = texture2D(sharedWallTexture, vSharedWallAtlas.xy).rgb;
           float floor = measuredBounceFloor(readSharedProbeBand(sharedProbeCell(vSharedProbePosition.xz), 0.0));
@@ -491,9 +545,8 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
   const cream = model.userData.livingDetails === "jindi-v2-cream";
   const relitRooms = new Set(cream ? ["guest", "flex", "public-bath", "master-bath"] : []);
   const lamps = cream ? roomFixtures(model, scene, relitRooms) : null;
-  const field = lightingField(scene, probes, openRoomIds, relitRooms);
-  const sky = cream
-    ? skyOpenings(scene, probes, field.roomNumbers, openRoomIds) : [];
+  const field = lightingField(scene, probes, openRoomIds, relitRooms, cream);
+  const sky = field.sky;
   const wallField = wallIrradianceField(model, input.wallIrradiance);
   const materials = new Map();
   const scoped = Array.isArray(input.roomEmitters) && input.roomEmitters.length > 0;
@@ -507,13 +560,14 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
       const offset = material.userData.probeSampleOffset;
       const previousCache = material.customProgramCacheKey;
       materials.set(material, { previous, previousCache });
-      material.customProgramCacheKey = () => `${cacheKey}:shared-irradiance-v2:${Number(Boolean(hasWallMap))}:${Number(scoped)}:${Boolean(offset)}:${sky.length}`;
+      material.customProgramCacheKey = () => `${cacheKey}:shared-irradiance-v2:${Number(Boolean(hasWallMap))}:${Number(scoped)}:${Boolean(offset)}:${sky.length}:${field.hasCornerBounce}`;
       material.onBeforeCompile = (shader, renderer) => {
         previous.call(material, shader, renderer);
         shader.uniforms.sharedProbeField = { value: field.texture };
         shader.uniforms.sharedRoomField = { value: field.roomTexture };
         shader.uniforms.sharedProbeBounds = { value: field.bounds };
         shader.uniforms.sharedProbeSize = { value: field.size };
+        shader.uniforms.sharedFieldBands = { value: field.fieldBands };
         if (sky.length) {
           shader.uniforms.sharedSkyEdges = {value: sky.map(window => window.edge)};
           shader.uniforms.sharedSkyData = {value: sky.map(window => window.sky)};
@@ -527,7 +581,7 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
           .replace("#include <worldpos_vertex>", `#include <worldpos_vertex>\n${worldPosition}
             ${offset ? "vSharedProbePosition.xz += sharedProbeOffset;" : ""}`);
         shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", `#include <common>\n${lightingShader}`)
+          .replace("#include <common>", `#include <common>\n${lightingShader}\n${field.hasCornerBounce ? cornerBounceShader : ""}`)
           .replace("#include <lights_fragment_begin>", `
             ${scoped ? roomScopedLights : "#include <lights_fragment_begin>"}
             #if defined(RE_IndirectDiffuse)
@@ -536,6 +590,8 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
               vec3 sharedNormal = inverseTransformDirection(geometryNormal, viewMatrix);
               vec2 sharedSide = vSharedProbePosition.xz + 0.12 * sharedNormal.xz;
               float sharedLightingZone = texture2D(sharedRoomField, (sharedProbeCell(sharedSide) + 0.5) / sharedProbeSize).g;
+              bool sharedCornerRoom = ${field.hasCornerBounce
+                ? "mod(floor(255.0 * sharedLightingZone + 0.5), 2.0) > 0.5" : "false"};
               float sharedRelit = step(0.25, sharedLightingZone);
               float sharedNorthBedroom = sharedRelit * (1.0 - step(0.75, sharedLightingZone));
               // The old Cycles field contains no bounce from these new opal
@@ -551,6 +607,16 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
                 sharedRoomBounce = daylightBounce * vec3(1.0, 0.97, 0.91);
                 sharedWindowFill *= 1.50;
               }
+              ${field.hasCornerBounce ? `if (sharedCornerRoom) {
+                // The interior probe already saw diffuse sky at its capture point.
+                // Keep the full aperture correction near the glass, where the
+                // visible solid angle grows well beyond the room-centre sample.
+                float nearGlass = smoothstep(0.45, 1.15, sharedApertureCoverage);
+                sharedWindowFill *= mix(0.54, 1.32, nearGlass) * vec3(1.0, 0.975, 0.935);
+                // The measured probe contains interreflection as well. Add the
+                // missing part of the computed bounce, preserving sunlit edges.
+                sharedRoomBounce += 0.58 * readCornerRoomBounce(sharedSide, sharedNormal);
+              }` : ""}
               irradiance += getSharedProbeIrradiance(geometryNormal) + sharedWindowFill + sharedRoomBounce;
             #endif
           `);

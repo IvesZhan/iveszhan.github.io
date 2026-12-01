@@ -3,6 +3,15 @@
     "title": "Kloofendal 48d Partly Cloudy",
     "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy",
     "license": "CC0-1.0",
-    "use": "Generic outdoor lighting and window background for the interactive scene"
+    "use": "Low-resolution HDR for lighting and reflections"
+  },
+  "kloofendal-view-{4k,8k}.webp": {
+    "title": "Kloofendal 48d Partly Cloudy",
+    "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy",
+    "original": "https://dl.polyhaven.org/file/ph-assets/HDRIs/extra/Tonemapped%20JPG/kloofendal_48d_partly_cloudy.jpg",
+    "originalMd5": "79255590d87c4d1b7abe4a8b17ffd057",
+    "license": "CC0-1.0",
+    "processing": "Official tone-mapped 8192 x 4096 photograph encoded as WebP at quality 89. The 4096 x 2048 version uses Lanczos reduction.",
+    "use": "Generic daylight exterior visible through windows of uploaded floor plans. This does not describe the actual site of a particular apartment."
   }
 }

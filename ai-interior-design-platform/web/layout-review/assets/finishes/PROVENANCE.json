@@ -301,6 +301,107 @@
           "colorSpace": "sRGB"
         }
       }
+    },
+    "jersey-bed-cotton": {
+      "source": "https://polyhaven.com/a/cotton_jersey",
+      "license": "https://polyhaven.com/license",
+      "tileSizeM": [
+        0.28,
+        0.28
+      ],
+      "adjustments": "Retained only the photographed yarn-scale variation by removing the wrapped local mean from colour and normal channels. Re-dyed neutral ivory cotton with no baked creases.",
+      "textures": {
+        "color": {
+          "file": "jersey-bed-cotton-color.jpg",
+          "source": "cotton_jersey_diff_1k.jpg",
+          "width": 768,
+          "height": 768,
+          "bytes": 91837,
+          "sha256": "6c16a905c3b301cd2cc49c3784ff758f1148e391e5c76a56dc411ff3716afa8f",
+          "colorSpace": "sRGB"
+        },
+        "normal": {
+          "file": "jersey-bed-cotton-normal.jpg",
+          "source": "cotton_jersey_nor_gl_1k.jpg",
+          "width": 768,
+          "height": 768,
+          "bytes": 93855,
+          "sha256": "c61ea8da7bb5ff407f23bc0024f2252a2106b7e0fff66885abe11e98aee47cbe",
+          "colorSpace": "linear"
+        }
+      }
+    },
+    "oatmeal-bed-knit": {
+      "source": "https://polyhaven.com/a/knitted_fleece",
+      "license": "https://polyhaven.com/license",
+      "tileSizeM": [
+        0.38,
+        0.38
+      ],
+      "adjustments": "Applied an oatmeal dye to photographed fleece, retaining yarn-scale luminance and co-registered normal detail. Removed broad colour and normal variation with a periodic high-pass.",
+      "textures": {
+        "color": {
+          "file": "oatmeal-bed-knit-color.jpg",
+          "source": "knitted_fleece_diff_1k.jpg",
+          "width": 768,
+          "height": 768,
+          "bytes": 234454,
+          "sha256": "c050d38afff8b2cbc20bfd9128597627a8018f2bf705b7551724a1458628a89b",
+          "colorSpace": "sRGB"
+        },
+        "normal": {
+          "file": "oatmeal-bed-knit-normal.jpg",
+          "source": "knitted_fleece_nor_gl_1k.jpg",
+          "width": 768,
+          "height": 768,
+          "bytes": 312916,
+          "sha256": "c5aa5a3b26dab271127328958d12f4098d4ee38ce3d6d4bd98ac375514f0fd8d",
+          "colorSpace": "linear"
+        }
+      }
+    },
+    "master-cotton-relief": {
+      "source": "scripts/build_master_cotton_relief.py",
+      "kind": "Project-authored tangent-space relief derived from millimetre-scale height fields in the four flat sewing patterns of the duvet, turnback and pillowcases.",
+      "textures": {
+        "normal": {
+          "file": "master-cotton-relief.png",
+          "width": 2048,
+          "height": 2048,
+          "colorSpace": "linear",
+          "bytes": 1112324,
+          "sha256": "cae9a2080dab878fc3680162501b7df668060e3320285ad78de903c5c480abdd"
+        }
+      }
+    },
+    "oatmeal-chevron-knit": {
+      "source": "scripts/build_oatmeal_knit.py",
+      "license": "Apache-2.0 (project-authored pattern and yarn profile)",
+      "tileSizeM": [
+        0.38,
+        0.38
+      ],
+      "adjustments": "A continuous yarn sweeps 84 wales and 96 courses across the developed pattern of the master throw. Softly bowed purl and stockinette runs, interrupted slips and a slight stagger form a 54 by 42 mm feather-and-fan repeat. Both the neutral oatmeal dye and tangent-space normal map follow the same yarn envelope.",
+      "textures": {
+        "color": {
+          "file": "oatmeal-chevron-knit-color.jpg",
+          "source": "scripts/build_oatmeal_knit.py",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 174983,
+          "sha256": "84a92fa45bd621afded834a0e74216c3fa1d39516d7e6f9b2086cb4e08dc912a",
+          "colorSpace": "sRGB"
+        },
+        "normal": {
+          "file": "oatmeal-chevron-knit-normal.jpg",
+          "source": "scripts/build_oatmeal_knit.py",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 663812,
+          "sha256": "388f5ad4e1972475ad34f49047e2942b4a9d39f589b054fa54e519920fca5b58",
+          "colorSpace": "linear"
+        }
+      }
     }
   },
   "licenseText": "https://creativecommons.org/publicdomain/zero/1.0/",

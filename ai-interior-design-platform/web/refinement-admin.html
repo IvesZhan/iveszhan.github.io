@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#fbfbf6">
+  <title>精修制作后台 · 交换空间</title>
+  <link rel="stylesheet" href="./styles.css?v=cream-stills">
+  <link rel="stylesheet" href="./refinement-admin.css">
+  <link rel="stylesheet" href="./refinement-images.css">
+</head>
+<body class="refinement-admin">
+  <header class="app-header">
+    <a class="brand" href="./#samples"><img class="brand-icon" src="./assets/brand/xspace-icon.svg" alt=""><span class="brand-copy"><strong>交换空间</strong></span></a>
+    <a class="back-link" href="./#samples">返回案例库</a>
+  </header>
+  <main>
+    <div class="admin-heading"><h1>精修制作后台</h1><button type="button" class="ghost-action" id="refresh">刷新申请</button></div>
+    <p id="page-status" role="status" aria-live="polite">正在读取制作申请…</p>
+    <a id="login" class="ghost-action" href="./?view=refinement-admin" hidden>登录交换空间</a>
+    <div class="admin-columns" id="workspace" hidden>
+      <aside aria-labelledby="list-title">
+        <div class="list-head">
+          <h2 id="list-title">申请列表</h2>
+          <select id="filter" aria-label="按申请状态筛选">
+            <option value="">全部状态</option>
+            <option value="submitted">待接单</option>
+            <option value="in_progress">制作中</option>
+            <option value="delivered">已交付</option>
+          </select>
+        </div>
+        <div id="requests"></div>
+        <button type="button" id="more" class="ghost-action" hidden>加载更多申请</button>
+      </aside>
+      <article id="detail" aria-labelledby="title" hidden>
+        <div class="request-head"><h2 id="title" tabindex="-1"></h2><span id="state" class="state"></span></div>
+        <dl class="detail-meta">
+          <div><dt>申请账号</dt><dd id="requester"></dd></div>
+          <div><dt>申请范围</dt><dd id="scope"></dd></div>
+          <div><dt>精修风格</dt><dd id="style"></dd></div>
+          <div><dt>提交的布局</dt><dd id="source"></dd></div>
+          <div><dt>申请时间</dt><dd id="date"></dd></div>
+        </dl>
+        <section class="request-section"><h3>用户说明</h3><p class="preserve-lines" id="brief"></p></section>
+        <p id="detail-status" role="status" aria-live="polite"></p>
+        <button type="button" class="primary-action" id="claim" hidden>接单制作</button>
+        <section class="request-section" id="production" hidden>
+          <div class="production-head"><h3>制作副本</h3><a class="ghost-action" id="open-studio">进入 3D 工作台</a></div>
+          <form id="delivery-form">
+            <label>交付对应的制作版本<select id="work-version" required disabled></select></label>
+            <label>成品图<input id="files" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple required aria-describedby="formats"></label>
+            <small id="formats">支持 JPG、PNG 和 WebP。最多 8 张，每张 8 MB 以内，共 16 MB 以内。</small>
+            <div id="file-preview" class="file-preview"></div>
+            <label>交付说明 <small>选填</small><textarea id="note" rows="3" maxlength="3000" placeholder="例如，客餐厅日景和沙发布艺细节已分别出图。"></textarea></label>
+            <p id="upload-status" role="status" aria-live="polite"></p>
+            <button type="submit" id="deliver" class="primary-action" disabled>交付成品图</button>
+          </form>
+        </section>
+        <section class="request-section" id="delivered" hidden>
+          <h3>已交付成品</h3>
+          <p class="delivery-time" id="delivered-at"></p>
+          <p class="preserve-lines" id="delivery-note"></p>
+          <div id="images"></div>
+        </section>
+      </article>
+    </div>
+  </main>
+  <script type="module" src="./refinement-admin.js"></script>
+</body>
+</html>

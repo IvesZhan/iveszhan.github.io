@@ -1,13 +1,15 @@
 import { APP_CONFIG } from "./config.js";
 import { mountFloorplanStudio } from "./floorplan-studio/bridge.js?v=studio-save-feedback";
 import { loadLayoutScene } from "./layout-review/scene.js?v=studio-version-save";
-import { makeRealtimeShareUrl, makeRealtimeStudioUrl, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=studio-version-save";
+import { makeRealtimeShareUrl, makeRealtimeStudioUrl, makeRoomRenderUrl, makeRefinementUrl, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=manual-refinement";
 
 const stage = document.querySelector("[data-studio-stage]");
 const title = document.querySelector("[data-studio-title]");
 const versionLabel = document.querySelector("[data-studio-version]");
 const feedback = document.querySelector("[data-studio-status]");
 const returnLink = document.querySelector("[data-studio-back]");
+const renderButton = document.querySelector("[data-studio-render]");
+const refineButton = document.querySelector("[data-studio-refine]");
 const saveDialog = document.querySelector("[data-studio-save-dialog]");
 const saveForm = saveDialog.querySelector("form");
 const saveChoices = saveForm.querySelector(".studio-save-choices");
@@ -20,6 +22,7 @@ const saveProgress = document.querySelector("[data-studio-save-progress]");
 const query = new URLSearchParams(location.search);
 const projectId = query.get("project");
 const requestedVersion = query.get("version");
+const requestId = /^rr-[a-f0-9]{32}$/.test(query.get("refinement")) ? query.get("refinement") : null;
 const apiBase = (APP_CONFIG.api?.realtimeBaseUrl || APP_CONFIG.api?.baseUrl || "").replace(/\/$/, "");
 const projectPath = `/realtime-projects/${projectId}`;
 const appUrl = new URL("./", import.meta.url);
@@ -35,6 +38,12 @@ function setStatus(message = "", state) {
 
 function returnUrl(versionId = requestedVersion, edit = false) {
   const url = new URL(appUrl);
+  if (requestId) {
+    const admin = new URL(edit ? "./" : "./refinement-admin.html", appUrl);
+    if (edit) admin.searchParams.set("view", "refinement-admin");
+    admin.searchParams.set("request", requestId);
+    return admin.href;
+  }
   url.searchParams.set("project", projectId);
   if (versionId) url.searchParams.set("version", versionId);
   if (edit) url.searchParams.set("view", "editor");
@@ -43,6 +52,8 @@ function returnUrl(versionId = requestedVersion, edit = false) {
 
 function setSaving(value) {
   saving = value;
+  renderButton.disabled = value;
+  refineButton.disabled = value;
   if (value) returnLink.setAttribute("aria-disabled", "true");
   else returnLink.removeAttribute("aria-disabled");
 }
@@ -120,7 +131,30 @@ function openVersion({ project, version }) {
   versionLabel.textContent = `V${version.number} · 3D 编辑`;
   document.title = `${project.title} · V${version.number} · 3D 设计工作台`;
   returnLink.href = returnUrl(version.id);
-  history.replaceState(null, "", makeRealtimeStudioUrl(project.id, version.id));
+  if (requestId) returnLink.textContent = "← 返回精修申请";
+  renderButton.hidden = version.styleId !== "cream";
+  refineButton.hidden = Boolean(requestId);
+  async function leaveFor(destination) {
+    if (saving) return;
+    mounted?.flushDraft?.();
+    let savedId = version.id;
+    if (draft) {
+      setSaving(true);
+      try {
+        if (!await save(draft)) return;
+        savedId = new URL(location.href).searchParams.get("version");
+      }
+      finally { setSaving(false); }
+    }
+    const url = new URL(destination(project.id, savedId));
+    if (requestId) url.searchParams.set("refinement", requestId);
+    location.assign(url);
+  }
+  renderButton.onclick = () => leaveFor(makeRoomRenderUrl);
+  refineButton.onclick = () => leaveFor(makeRefinementUrl);
+  const editorUrl = new URL(makeRealtimeStudioUrl(project.id, version.id));
+  if (requestId) editorUrl.searchParams.set("refinement", requestId);
+  history.replaceState(null, "", editorUrl);
 
   const draftKey = `xspace:studio-draft:${project.id}:${version.id}`;
   const baseSignature = JSON.stringify(baseScene);
@@ -140,6 +174,7 @@ function openVersion({ project, version }) {
     const serialized = JSON.stringify(scene);
     draft = serialized === baseSignature ? null : scene;
     if (!draft) draftRevision = version.revision;
+    updateActions();
     if (draft && feedback.dataset.state === "success") setStatus();
     try {
       if (draft) sessionStorage.setItem(draftKey, JSON.stringify({ revision: draftRevision, layout: draft }));
@@ -206,7 +241,7 @@ function openVersion({ project, version }) {
     const attempt = ++mountSequence;
     mounted?.dispose();
     mounted = null;
-    setStatus(editorError ? "当前户型改用空间检查器查看。" : "正在打开空间检查…");
+    setStatus(editorError ? `当前户型已打开空间检查器。${editorError.message || ""}` : "正在打开空间检查…");
     try {
       const { createLayoutWorkspace } = await import("./layout-review/workspace.js?v=studio-save-feedback");
       if (attempt !== mountSequence) return;
@@ -236,6 +271,11 @@ function openVersion({ project, version }) {
     }
   }
 
+  function updateActions() {
+    renderButton.textContent = draft ? "保存并预览" : "房间预览";
+    refineButton.textContent = draft ? "保存并申请精修" : "申请精修出图";
+  }
+  updateActions();
   openStudio();
 }
 

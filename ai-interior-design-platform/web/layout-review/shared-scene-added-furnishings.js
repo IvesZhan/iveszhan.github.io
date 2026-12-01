@@ -1,3 +1,4 @@
+import { fitMasterSeating } from "./shared-scene-master-seating.js";
 import { finishKitchen } from "./shared-scene-kitchen.js";
 import { applyGroundContact } from "./shared-scene-floor-occlusion.js";
 import { Reflector } from "./vendor/addons/objects/Reflector.js";
@@ -152,7 +153,7 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     mirror.geometry.addEventListener("dispose", () => mirror.getRenderTarget().dispose());
     glass.add(mirror);
   }
-  function sewnSeat(group, w, d, top) {
+  function sewnSeat(group, w, d, top, fabric = cloth) {
     const points = [], uvs = [], indices = [], seam = [];
     // A bulged upholstered perimeter, rolled top edge and barely dished crown.
     // The lower return tucks under the seat board and is invisible in use.
@@ -184,11 +185,11 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     geometry.setAttribute("uv",new T.Float32BufferAttribute(uvs,2));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    mesh(group,geometry,cloth,0,top,0);
+    mesh(group,geometry,fabric,0,top,0);
     mesh(group,new T.TubeGeometry(new T.CatmullRomCurve3(seam,true),steps,.0018,5,true),
-      cloth,0,top,0);
+      fabric,0,top,0);
   }
-  function stool(id, shoeShelf) {
+  function shoeSeat(id) {
     const group = place(id);
     if (!group) return;
     const {widthM:w, depthM:d, heightM:h} = items.get(id);
@@ -201,16 +202,36 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     }
     panel(group,oak,0,h-.083,0,w-.022,.052,d-.025,.025);
     sewnSeat(group,w,d,h);
-    if (shoeShelf) {
-      for (const end of [-1,1]) rail(group,oak,[-w/2+.03,.106,end*(d/2-.045)],
-        [w/2-.03,.106,end*(d/2-.045)],.012);
-      for (let i=0;i<7;i++) {
-        panel(group,oak,(i-3)*(w-.10)/6,.124,0,.028,.016,d-.07);
-      }
+    for (const end of [-1,1]) rail(group,oak,[-w/2+.03,.106,end*(d/2-.045)],
+      [w/2-.03,.106,end*(d/2-.045)],.012);
+    for (let i=0;i<7;i++) {
+      panel(group,oak,(i-3)*(w-.10)/6,.124,0,.028,.016,d-.07);
     }
   }
-  stool("v2-entry-shoe-seat",true);
-  stool("v2-master-dressing-stool",false);
+  shoeSeat("v2-entry-shoe-seat");
+
+  // A real pull has a return to the front and space for the hand beneath it.
+  // Attach both feet at the existing drill positions on the saved doors.
+  for (const node of names.values()) {
+    if (node.userData.v2_item_id !== "fmwxk3cu817" || !node.isMesh ||
+        !(node.userData.name || node.name).includes("短拉手")) continue;
+    node.geometry.computeBoundingBox();
+    const front = node.geometry.boundingBox.min.z + 0.0105;
+    const hardware = new T.Group();
+    hardware.position.copy(node.position);
+    hardware.quaternion.copy(node.quaternion);
+    node.parent.add(hardware);
+    node.visible = false;
+    const metal = finish("儿童房 · 雾面暖镍五金", 0x998c79, .42, .57);
+    for (const end of [-1, 1]) {
+      const y = end * .087;
+      rail(hardware,metal,[0,y,front],[0,y,front+.003],.010);
+      rail(hardware,metal,[0,y,front+.002],[0,end*.092,front+.031],.0048,.006);
+    }
+    rail(hardware,metal,[0,-.097,front+.031],[0,.097,front+.031],.006);
+  }
+
+  fitMasterSeating(T,items,names,source,place);
 
   const shoeCabinetId = "fmwxk2y9l14";
   const cabinet = place(shoeCabinetId,true);

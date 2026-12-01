@@ -162,6 +162,14 @@
       "detail": true
     },
     {
+      "id": "master-window-return",
+      "name": "主卧窗边回看床头",
+      "roomId": "master",
+      "position": [2.92, 1.56, -0.47],
+      "target": [0.7, 0.96, -2.14],
+      "verticalFov": 64
+    },
+    {
       "id": "detail-door",
       "name": "次卧二回看房门",
       "roomId": "flex",
@@ -704,15 +712,24 @@
       "angles": [
         {
           "id": "room-master",
-          "label": "主卧全景",
+          "label": "床头与弧窗 · 3D 实景",
+          "walkView": "room-master",
           "url": "previews/room-master.webp",
           "thumbnail": "previews/room-master-thumb.webp"
         },
         {
           "id": "master-window",
-          "label": "弧形落地窗与床头",
+          "label": "窗边回看床头 · 3D 实景",
+          "walkView": "master-window-return",
           "url": "previews/master-window.webp",
           "thumbnail": "previews/master-window-thumb.webp"
+        },
+        {
+          "id": "master-study",
+          "label": "床头与弧窗 · AI 设计参考",
+          "walkView": "room-master",
+          "url": "previews/master-study.webp",
+          "thumbnail": "previews/master-study-thumb.webp"
         }
       ]
     },

@@ -238,3 +238,11 @@
   .studio-workspace-identity { column-gap: 8px; }
   .studio-workspace-stage .floorplan-studio-actions { row-gap: 4px; }
 }
+
+.studio-workspace-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; flex-shrink: 0; }
+.studio-workspace-actions [data-studio-refine] { color: #28503e; background: #e8f1e8; border-color: #b4cbb9; }
+@media (max-width: 580px) {
+  .studio-workspace-header { flex-wrap: wrap; gap: 2px 8px; }
+  .studio-workspace-identity { flex: 1; }
+  .studio-workspace-actions { gap: 6px; }
+}

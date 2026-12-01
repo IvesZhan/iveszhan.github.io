@@ -71,7 +71,7 @@ function init(){
   ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshStandardMaterial({color:0xf2eee7, roughness:1}));
   ground.rotation.x = -Math.PI/2; ground.position.y = -0.015; ground.receiveShadow = true;
   scene.add(hemi, sun, sun.target, ground);
-  updateBackdrop = creamScene ? createCreamDaylightBackdrop({ THREE, scene, ground }) : () => {};
+  updateBackdrop = creamScene ? createCreamDaylightBackdrop({ THREE, renderer, scene, ground }) : () => {};
 
   const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose();
   glassMat = new THREE.MeshPhysicalMaterial({color:cream.creamPalette.glass, roughness:.09, transparent:true, opacity:.16, depthWrite:false, side:THREE.DoubleSide});
@@ -1166,11 +1166,18 @@ function flyToRoom(id){
 }
 
 /* ======================= 进入 / 退出 3D ======================= */
-async function enter(){
+async function enter(immediate = false){
   init(); active = true;
   camera.fov = FOV;
   renderer.setSize(SW(), SH()); labelRenderer.setSize(SW(), SH()); camera.aspect = SW()/SH(); camera.updateProjectionMatrix();
   sync(true);
+  if (immediate) {
+    opt.mode = 'orbit'; orbit.enabled = true;
+    grow = furnGrow = 1; applyGrow(); setPose(isoWhole()); showLabels(opt.labels);
+    stage.classList.add('is3d');
+    renderer.render(scene, camera); startLoop();
+    return;
+  }
   opt.mode = 'orbit'; orbit.enabled = false; showLabels(false);
   const A = planPose(), B = isoWhole();
   grow = 0; furnGrow = 0; applyGrow(); setPose(A);

@@ -1,6 +1,7 @@
 import { applyGroundContact } from "./shared-scene-floor-occlusion.js";
 
 import { dressSavedBeds } from "./shared-scene-bedding.js";
+import { finishMasterBedside } from "./shared-scene-master-bedside.js";
 
 async function bedroomOak(THREE) {
   const loader = new THREE.TextureLoader();
@@ -23,17 +24,26 @@ async function bedroomOak(THREE) {
 }
 
 // Coordinates are local to the headrail: X along the window, +Z into the room.
-function hangPanel(THREE, rail, fabric, left, width, height, waveCount, phase) {
-  const columns = waveCount * 12, rows = 24, xyz = [], uv = [], index = [];
+function hangPanel(THREE, rail, fabric, left, width, height, waveCount, phase, fullDrop = false) {
+  const columns = waveCount * 12, rows = fullDrop ? 48 : 24, xyz = [], uv = [], index = [];
   for (let j = 0; j <= rows; j++) {
     const v = j / rows;
     for (let i = 0; i <= columns; i++) {
       const u = i / columns;
-      const a = u * Math.PI * 2 * waveCount + 0.15 * Math.sin(3.1 * v + phase) * v;
-      const spread = 1 + 0.10 * v;
+      let a = u * Math.PI * 2 * waveCount + 0.15 * Math.sin(3.1 * v + phase) * v;
+      let spread = 1 + 0.10 * v;
+      let depth = 0.024 + 0.012 * v;
+      if (fullDrop) {
+        // A gathered heading fixes the top. The hangs open under their own
+        // weight and drift slightly apart towards the weighted lower hem.
+        a += 0.48 * Math.sin(9.5 * u + phase)
+          + v * (0.65 * Math.sin(7.1*u + 2.2*v) + 0.4 * Math.sin(14*u - 2*v));
+        spread += 0.21 * v ** 1.35;
+        depth *= 1 + 0.19 * Math.sin(10.5*u + phase) - 0.12 * v;
+      }
       xyz.push(left + width * (0.5 + (u - 0.5) * spread),
         -height * v + 0.008 * v ** 3 * Math.sin(a + phase),
-        (0.024 + 0.012 * v) * Math.cos(a) + 0.006 * Math.cos(2 * a));
+        depth * Math.cos(a) + 0.006 * Math.cos(2 * a));
       uv.push((u * width * 1.7) / 0.42, -v * height / 0.42);
       if (j < rows && i < columns) {
         const k = j * (columns + 1) + i;
@@ -110,8 +120,8 @@ function finishBedroomWindows(THREE, model, layout, cloth, metal) {
       romanShade(THREE, rail, cloth, width + 0.07);
     } else if (master) {
       // Park on the straight jamb at the far end of the view, clear of the curved pane.
-      const span = 0.34;
-      hangPanel(THREE, rail, cloth, -width / 2 - 0.015, span, top - 0.045, 6, 0.52);
+      const span = 0.38;
+      hangPanel(THREE, rail, cloth, -width / 2 - 0.015, span, top - 0.035, 6, 0.52, true);
     } else {
       const span = Math.min(0.34, width * 0.20);
       const height = top - opening.sillM + 0.025;
@@ -233,7 +243,8 @@ export async function applyBedroomFinishes(THREE, model, layout) {
       model.add(ceilingLantern(THREE, ceiling, nameOf(ceiling).split(" ")[0], cloth, brass, opal));
     }
   }
-  dressSavedBeds(THREE, meshes, beds, layout, cotton);
+  await dressSavedBeds(THREE, meshes, beds, layout, cotton);
+  if (layout) finishMasterBedside(THREE, meshes, layout);
   // Stone is distinct from the glazed basin, including the vanity encountered from the hall.
   const counters = meshes.filter(n => nameOf(n).endsWith("一体奶白石面"));
   const stone = meshes.find(n => n.material?.name === "V2 Cream · Honed ivory limestone")?.material;
