@@ -1,0 +1,69 @@
+// Box-map the machined boards in metres. Furniture can be rotated in the
+// workbench without rotating its veneer off the board or stretching the edges.
+function mapBoard(THREE, mesh, repeatM, directional) {
+  const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+  const positions = geometry.attributes.position;
+  geometry.computeBoundingBox();
+  const size = geometry.boundingBox.getSize(new THREE.Vector3());
+  const scale = mesh.getWorldScale(new THREE.Vector3());
+  size.multiply(scale);
+  const axes = [0, 1, 2].sort((a, b) => Math.abs(size.getComponent(b)) - Math.abs(size.getComponent(a)));
+  const uv = new Float32Array(positions.count * 2);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < positions.count; i += 3) {
+    a.fromBufferAttribute(positions,i);
+    b.fromBufferAttribute(positions,i+1).sub(a);
+    c.fromBufferAttribute(positions,i+2).sub(a);
+    const normal = b.cross(c);
+    const major = [Math.abs(normal.x), Math.abs(normal.y), Math.abs(normal.z)];
+    const face = major.indexOf(Math.max(...major));
+    const plane = (directional ? axes : [2,0,1]).filter(axis => axis !== face);
+    for (let k = i; k < i+3; k++) {
+      a.fromBufferAttribute(positions,k).multiply(scale);
+      uv[2*k] = a.getComponent(plane[1]) / repeatM;
+      uv[2*k+1] = a.getComponent(plane[0]) / repeatM;
+    }
+  }
+  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  geometry.deleteAttribute('tangent');
+  mesh.geometry = geometry;
+}
+
+export async function finishJoinery(THREE, model) {
+  const loader = new THREE.TextureLoader();
+  async function finishMaps(prefix) {
+    const maps = await Promise.all(['color','normal','roughness'].map(async channel => {
+      const url = new URL('./assets/finishes/'+prefix+'-'+channel+'.jpg', import.meta.url);
+      const texture = await loader.loadAsync(url.href).catch(() => null);
+      if (!texture) return null;
+      if (channel === 'color') texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = 8;
+      return texture;
+    }));
+    return {map:maps[0],normalMap:maps[1],roughnessMap:maps[2]};
+  }
+  const [woodMaps, stoneMaps] = await Promise.all([finishMaps('oak-veneer'),finishMaps('ivory-stone')]);
+  const wood = new THREE.MeshStandardMaterial({name:'奶油风 · 清漆白橡木皮',...woodMaps,
+    color:woodMaps.map ? 0xfffaf1 : 0xcebb9e, normalScale:new THREE.Vector2(.17,.17), roughness:.62});
+  const stone = new THREE.MeshStandardMaterial({name:'奶油风 · 细磨象牙石',...stoneMaps,
+    color:stoneMaps.map ? 0xfffcf7 : 0xe4ddd3, normalScale:new THREE.Vector2(.22,.22), roughness:.57});
+  const lacquer = new THREE.MeshPhysicalMaterial({name:'奶油风 · 杏白缎面烤漆',color:0xe8e1d5,
+    roughness:.47, clearcoat:.22, clearcoatRoughness:.36});
+  model.updateMatrixWorld(true);
+  model.traverseVisible(mesh => {
+    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+    const name = mesh.userData.name || mesh.name;
+    const old = mesh.material.name;
+    if (old === 'V2 furniture · 淡杏橡木' && /木台面|柜体|桌面|书桌|搁板|抽屉|收踢脚|木底座/.test(name) ||
+        old === 'V2 Cream · Honed ivory limestone' && /lower rounded oak tray|recessed glazing of tray/.test(name)) {
+      mesh.material = wood;
+      mapBoard(THREE,mesh,1.8,true);
+    } else if (old === 'V2 Cream · Honed ivory limestone' || /V2 橱柜台面 .*slim countertop/.test(name)) {
+      mesh.material = stone;
+      mapBoard(THREE,mesh,1.35,false);
+    } else if (/^(V2 furniture · 暖白柜门|V2 Cream · Ivory cabinet enamel)$/.test(old)) {
+      mesh.material = lacquer;
+    }
+  });
+}

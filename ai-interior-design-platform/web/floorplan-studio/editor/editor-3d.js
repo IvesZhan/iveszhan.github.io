@@ -14,6 +14,8 @@ import {CSS2DRenderer, CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.j
 import * as cream from './cream-style.js';
 import {makeCreamCoffeeTable} from './cream-coffee-table.js';
 import {addCreamLivingArtwork, createCreamDaylightBackdrop} from './cream-decor.js';
+import {makeFrontLoadWasher} from '../../layout-review/front-load-washer.js';
+import {offsetGlazingPath} from './jindi-adapter.js';
 
 const stage = $('#stage'), host = $('#view3d');
 const [OX, OY] = EDITOR_DESIGN.center;
@@ -623,7 +625,16 @@ function buildFurniture(f){
       g.add(rot(rbox(.08, .16, .3, cer, -w/2 + t + .06, h - .12, 0, .04), 0, 0, -.5), rbox(.22, .05, .16, fabric('#e9e2d6'), fx - .05, h, d/2 - .1, .02));
       break;
     }
-    case 'washer': case 'dryer': {
+    case 'washer': {
+      const appliance = makeFrontLoadWasher(THREE, w, d, .85, creamScene ? 0xecebe6 : c);
+      const finishes = new Set(appliance.children.map(part => part.material));
+      appliance.userData.disposeFinishes = () => {
+        for (const finish of finishes) { finish.map?.dispose(); finish.dispose(); }
+      };
+      g.add(appliance);
+      break;
+    }
+    case 'dryer': {
       const bm = mat(c, {roughness:.35}), R0 = Math.min(w, d)*.25, fz = d/2 - .02;
       g.add(box(w - .02, .04, d - .04, '#8f969b', 0, 0, -.02), rbox(w, .81, d - .02, bm, 0, .04, -.01, .025));
       g.add(box(w - .04, .1, .006, lighter(c, .3), 0, .72, fz + .003), rbox(.18, .07, .01, bm, -w/2 + .12, .735, fz + .006, .004));
@@ -631,9 +642,21 @@ function buildFurniture(f){
       const kn = cyl(.03, .03, .02, chrome(), -w*.02, .75, fz + .016, 28); kn.rotation.x = Math.PI/2; g.add(kn);
       const dr = new THREE.Mesh(new THREE.CircleGeometry(R0, 40), mat('#1b1f22', {roughness:.6})); dr.position.set(0, .4, fz + .004); g.add(dr);
       const rg = new THREE.Mesh(new THREE.TorusGeometry(R0 + .02, .022, 14, 48), mat('#c7cfd5', {metalness:.7, roughness:.25})); rg.position.set(0, .4, fz + .016); sh(rg); g.add(rg);
-      const Rs = R0*1.42, cap = new THREE.Mesh(new THREE.SphereGeometry(Rs, 32, 12, 0, Math.PI*2, 0, .78), mat(f.type === 'dryer' ? '#4a4038' : '#26343d', {roughness:.04, metalness:.2, transparent:true, opacity:.8}));
+      const Rs = R0*1.42, cap = new THREE.Mesh(new THREE.SphereGeometry(Rs, 32, 12, 0, Math.PI*2, 0, .78), mat('#4a4038', {roughness:.04, metalness:.2, transparent:true, opacity:.8}));
       cap.rotation.x = Math.PI/2; cap.position.set(0, .4, fz + .012 - Rs*Math.cos(.78)); g.add(cap);
       g.add(box(w - .06, .004, .003, '#b9c3ca', 0, .08, fz + .002));
+      break;
+    }
+    case 'dryingrack': {
+      const finish = mat(c, {roughness:.42, metalness:.36});
+      const crossbarDepth = Math.max(.042, d - .018);
+      for (const at of [-.44,-.146,.146,.44]) {
+        g.add(rod([-w/2+.009,.009,d*at], [w/2-.009,.009,d*at], .009, finish));
+      }
+      for (const x of [-w*.36,w*.36]) {
+        g.add(box(.02,.024,crossbarDepth,finish,x,.015));
+        g.add(box(.036,.145,.033,finish,x,.035));
+      }
       break;
     }
     case 'crib': {
@@ -801,6 +824,15 @@ function buildFurniture(f){
       elevation -= bounds.min.y * g.scale.y;
     }
   }
+  if (f.type === 'dryingrack') {
+    const supportBottom = .18, supportTop = (H - elevation) / g.scale.y;
+    if (supportTop > supportBottom + .01) {
+      const finish = mat(c, {roughness:.42, metalness:.36});
+      for (const x of [-w*.36,w*.36]) {
+        g.add(rod([x,supportBottom,0], [x,supportTop,0], .004, finish));
+      }
+    }
+  }
   g.position.set(wx(f.cx), elevation, wz(f.cy));
   g.rotation.y = -f.rot * Math.PI/180;       // 平面顺时针旋转 → 绕 Y 轴负向
   g.userData.fid = f.id;
@@ -811,6 +843,7 @@ function buildFurniture(f){
 function clearGroup(g){
   g.traverse(o => {
     o.geometry?.dispose();
+    o.userData.disposeFinishes?.();
     if (o.userData.creamOwnedMaterial) o.material.dispose();
   });
   g.clear();
@@ -827,6 +860,91 @@ function wallBox([x0, y0, x1, y1], yb, yt, m){
 }
 const skirtMat = new THREE.MeshStandardMaterial({color:cream.creamPalette.baseboard, roughness:.7});
 function shapeOf(poly, flip){ const s = new THREE.Shape(); poly.forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](wx(x), flip ? wz(y) : -wz(y))); return s; }
+
+function curvedWindowBand(window, thickness, bottom, top, material){
+  if (top - bottom <= .001) return;
+  const left = offsetGlazingPath(window, thickness / 2);
+  const right = offsetGlazingPath(window, -thickness / 2);
+  const shape = shapeOf([...left, ...right.reverse()]);
+  const geometry = new THREE.ExtrudeGeometry(shape, {depth:top-bottom, bevelEnabled:false});
+  geometry.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.y = bottom;
+  mesh.castShadow = mesh.receiveShadow = true;
+  archUp.add(mesh);
+}
+
+function buildCurvedWindow(window, top){
+  const {points, sill, head, wallThickness, wallHeight, segmentBounds} = window;
+  for (const [x0, y0, x1, y1] of segmentBounds) colliders.push([wx(x0), wz(y0), wx(x1), wz(y1)]);
+  curvedWindowBand(window, wallThickness, 0, Math.min(top, sill), wallMat);
+  curvedWindowBand(window, wallThickness, head, Math.min(top, wallHeight), wallMat);
+  const glassTop = Math.min(head, top);
+  if (glassTop <= sill + .001) return;
+
+  const positions = points.flatMap(([x, y]) => [wx(x), sill, wz(y), wx(x), glassTop, wz(y)]);
+  const indices = points.slice(1).flatMap((_, i) => {
+    const start = i * 2;
+    return [start, start+1, start+2, start+1, start+3, start+2];
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  archUp.add(new THREE.Mesh(geometry, glassMat));
+  const rail = Math.min(.027, (glassTop - sill) / 2);
+  curvedWindowBand(window, 61, sill, sill + rail, frameMat);
+  curvedWindowBand(window, 61, glassTop - rail, glassTop, frameMat);
+
+  const [[x0, y0], [x1, y1]] = points;
+  const jamb = new THREE.Mesh(new THREE.BoxGeometry(.028, glassTop-sill, .053), frameMat);
+  jamb.rotation.y = -Math.atan2(y1-y0, x1-x0);
+  jamb.position.set(wx(x0), (sill+glassTop)/2, wz(y0));
+  jamb.castShadow = true;
+  archUp.add(jamb);
+  // The straight window supplies the jamb at the tangent end of the curved glass.
+}
+
+function buildParkedSlider({rect, v, height, sill, parkedPanel}, top){
+  const head = sill + height, openingTop = Math.min(head, top);
+  if (openingTop - sill <= .06) return;
+
+  const frame = mat('#ebe1d3', {roughness:.43});
+  const openingAxis = v ? 1 : 0;
+  const panelRect = parkedPanel.rect;
+  const paint = (bounds, bottom, upper, material) => {
+    if (upper <= bottom) return;
+    const [x0,y0,x1,y1] = bounds;
+    const part = box(M(x1-x0), upper-bottom, M(y1-y0), material, wx((x0+x1)/2), bottom, wz((y0+y1)/2));
+    if (material.transparent) part.castShadow = false;
+    archUp.add(part);
+  };
+  const slice = (bounds, first, last) => bounds.map((value, index) => {
+    if (index === openingAxis) return value + first;
+    if (index === openingAxis + 2) return value - last;
+    return value;
+  });
+  const jamb = parkedPanel.frame, width = rect[openingAxis+2] - rect[openingAxis];
+  paint(slice(rect, 0, width-jamb), sill, openingTop, frame);
+  paint(slice(rect, width-jamb, 0), sill, openingTop, frame);
+
+  const panelWidth = panelRect[openingAxis+2] - panelRect[openingAxis], stile = 26;
+  const inset = slice(panelRect, stile, stile);
+  paint(slice(panelRect, 0, panelWidth-stile), sill+.012, openingTop-.028, frame);
+  paint(slice(panelRect, panelWidth-stile, 0), sill+.012, openingTop-.028, frame);
+  paint(inset, sill+.012, sill+.041, frame);
+  paint(inset, openingTop-.054, openingTop-.028, frame);
+  const glassRect = inset.map((value, index) => {
+    if (index === 1-openingAxis) return value + 8.5;
+    if (index === 3-openingAxis) return value - 8.5;
+    return value;
+  });
+  paint(glassRect, sill+.04, openingTop-.053, mat('#efe8de', {roughness:.46, transparent:true, opacity:.66, depthWrite:false}));
+  if (top >= head) paint(parkedPanel.track, head-.031, head, frame);
+
+  const [x0,y0,x1,y1] = panelRect;
+  colliders.push([wx(x0), wz(y0), wx(x1), wz(y1)]);
+}
 
 function buildArch(){
   clearGroup(archFloor); clearGroup(archUp); clearGroup(lampG); doors.length = 0; colliders = [];
@@ -860,7 +978,13 @@ function buildArch(){
     }
   });
   const openings = [...DOORS, ...SLIDES, ...PASSAGES];
-  openings.forEach(d => { const [x0, y0, x1, y1] = d.rect; const s = box(M(x1-x0), .006, M(y1-y0), mat('#e2d8c5', {roughness:.8}), wx((x0+x1)/2), 0, wz((y0+y1)/2)); s.castShadow = false; archFloor.add(s); });
+  openings.forEach(d => {
+    if (d.continuousFloor) return;
+    const [x0, y0, x1, y1] = d.rect;
+    const s = box(M(x1-x0), .006, M(y1-y0), mat('#e2d8c5', {roughness:.8}), wx((x0+x1)/2), 0, wz((y0+y1)/2));
+    s.castShadow = false;
+    archFloor.add(s);
+  });
   WALLS.forEach((w, i) => {
     if (state.demolished.includes('w'+i)) return;
     wallBox(w, 0, Math.min(w[4] === 'low' ? 1 : w[5], top));
@@ -870,8 +994,10 @@ function buildArch(){
     wallBox(rect, 0, Math.min(top, sill));
     wallBox(rect, sill + height, top);
   }
+  for (const window of CURVED_WINS) buildCurvedWindow(window, top);
+  const connectedMullions = new Set();
   WINS.forEach(r => {
-    const { id, sill, head, inward } = r[4];
+    const { id, sill, head, inward, glazingSystem } = r[4];
     wallBox(r, 0, Math.min(sill, top)); if (top > head) wallBox(r, head, top);
     colliders.push([wx(r[0]), wz(r[1]), wx(r[2]), wz(r[3])]);
     const gTop = Math.min(head, top); if (gTop <= sill) return;
@@ -879,8 +1005,16 @@ function buildArch(){
     const pane = new THREE.Mesh(new THREE.BoxGeometry(hz ? L : .01, gh, hz ? .01 : L), glassMat); pane.position.set(cx, sill + gh/2, cz); archUp.add(pane);
     if (!EMBEDDED && top >= H && daylightWindow?.id === id) cream.addCreamWindowDressing({ THREE, group: archUp, center: [cx, cz], inward, span: L, ceiling: H, finishes: creamFinishes });
     const n = Math.max(1, Math.round(L/.9));
-    for (let k = 0; k <= n; k++){ const t = -L/2 + k*L/n, mu = new THREE.Mesh(new THREE.BoxGeometry(hz ? .04 : .06, gh, hz ? .06 : .04), frameMat);
-      mu.position.set(cx + (hz ? t : 0), sill + gh/2, cz + (hz ? 0 : t)); mu.castShadow = true; archUp.add(mu); }
+    for (let k = 0; k <= n; k++){
+      const t = -L/2 + k*L/n, x = cx + (hz ? t : 0), z = cz + (hz ? 0 : t);
+      if (glazingSystem) {
+        const key = `${glazingSystem}:${Math.round(x*1000)}:${Math.round(z*1000)}:${sill}:${gTop}`;
+        if (connectedMullions.has(key)) continue;
+        connectedMullions.add(key);
+      }
+      const mu = new THREE.Mesh(new THREE.BoxGeometry(hz ? .04 : .06, gh, hz ? .06 : .04), frameMat);
+      mu.position.set(x, sill + gh/2, z); mu.castShadow = true; archUp.add(mu);
+    }
     [sill + .02, gTop - .02].forEach(y => { const tr = new THREE.Mesh(new THREE.BoxGeometry(hz ? L : .06, .04, hz ? .06 : L), frameMat); tr.position.set(cx, y, cz); archUp.add(tr); });
   });
   DOORS.forEach(d => {
@@ -895,7 +1029,12 @@ function buildArch(){
     door.cur = door.a1; pivot.rotation.y = door.cur; leaf.userData.door = knob.userData.door = door;
     doors.push(door); archUp.add(pivot);
   });
-  SLIDES.forEach(({rect:[x0, y0, x1, y1], v, height, sill}) => {
+  SLIDES.forEach(slide => {
+    if (slide.parkedPanel) {
+      buildParkedSlider(slide, top);
+      return;
+    }
+    const {rect:[x0, y0, x1, y1], v, height, sill} = slide;
     const L = M(v ? y1-y0 : x1-x0), ph = Math.min(height, top - sill), pl = L*.55;
     if (ph < 0.06) return;
     [[-1, -.02], [1, .02]].forEach(([s, off]) => {

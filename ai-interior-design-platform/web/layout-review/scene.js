@@ -45,6 +45,29 @@ function unique(values) {
   return values;
 }
 
+function windowCurve(value, straightStart, walls) {
+  if (value.kind !== "arc") throw new Error("转角窗曲线格式无效。");
+  const center = point(value.center);
+  const radiusM = number(value.radiusM, 0.05, 50);
+  const points = list(value.points, "转角窗路径", 100).map(point);
+  const wallIds = list(value.wallIds, "转角窗墙段", 99).map(id);
+  const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  if (points.length < 3 || wallIds.length !== points.length - 1 ||
+      new Set(wallIds).size !== wallIds.length || distance(points.at(-1), straightStart) > 0.005 ||
+      points.some((p) => Math.abs(distance(p, center) - radiusM) > 0.01)) {
+    throw new Error("转角窗路径与直窗或半径无法对应。");
+  }
+  for (const [index, wallId] of wallIds.entries()) {
+    const wall = walls.get(wallId);
+    const [a, b] = [points[index], points[index + 1]];
+    if (!wall || Math.min(distance(a, wall.start) + distance(b, wall.end),
+      distance(a, wall.end) + distance(b, wall.start)) > 0.005) {
+      throw new Error("转角窗路径与墙段无法对应。");
+    }
+  }
+  return { kind: "arc", center, radiusM, points, wallIds };
+}
+
 export function isDiningTable(item) {
   return Boolean(item.shape) || /餐桌|饭桌|圆桌|方桌|矩形桌|dining[-_ ]?table/i.test(item.name);
 }
@@ -63,7 +86,7 @@ export function loadLayoutScene(scene) {
     id: id(wall.id), name: label(wall.name, "墙体"), start: point(wall.start), end: point(wall.end),
     thicknessM: number(wall.thicknessM, 0.015, 2), heightM: number(wall.heightM, 0.2, 12),
   })));
-  const wallIds = new Set(walls.map((wall) => wall.id));
+  const wallsById = new Map(walls.map((wall) => [wall.id, wall]));
   const roomIds = new Set(rooms.map((room) => room.id));
   if (!walls.length || walls.some((wall) => Math.hypot(wall.start[0] - wall.end[0], wall.start[1] - wall.end[1]) < 0.02)) {
     throw new Error("户型墙线无效，无法建立 3D 校对模型。");
@@ -73,7 +96,7 @@ export function loadLayoutScene(scene) {
     const segment = list(opening.segment, "洞口定位", 2).map(point);
     if (segment.length !== 2 || Math.hypot(segment[0][0] - segment[1][0], segment[0][1] - segment[1][1]) < 0.02) throw new Error("洞口尺寸无效。");
     const wallId = opening.wallId == null ? null : id(opening.wallId);
-    if (wallId && !wallIds.has(wallId)) throw new Error("洞口找不到所属墙体。");
+    if (wallId && !wallsById.has(wallId)) throw new Error("洞口找不到所属墙体。");
     const result = {
       id: id(opening.id), name: label(opening.name, "未命名洞口"), kind: opening.kind, wallId, segment,
       roomIds: list(opening.roomIds || [], "洞口关联房间", 8).map(id).filter((value) => roomIds.has(value)),
@@ -84,8 +107,15 @@ export function loadLayoutScene(scene) {
       result.hinge = opening.hinge;
       result.swingSide = point(opening.swingSide);
     }
+    if (result.doorType === "sliding" && opening.slidePark === "start") {
+      result.slidePark = "start";
+    }
     if (opening.frameThicknessM !== undefined) result.frameThicknessM = number(opening.frameThicknessM, 0, 0.25);
     if (opening.excludedReason) result.excludedReason = label(opening.excludedReason, "需要复核");
+    if (opening.kind === "window") {
+      if (opening.glazingSystem) result.glazingSystem = id(opening.glazingSystem);
+      if (opening.curve) result.curve = windowCurve(opening.curve, segment[0], wallsById);
+    }
     return result;
   }));
   const items = unique(list(scene.items || [], "家具", 700).map((item) => ({
@@ -157,12 +187,18 @@ export function toFloorPlan(scene) {
     const center = { x: (bounds.min_x + bounds.max_x) / 2, y: (bounds.min_y + bounds.max_y) / 2 };
     return { id: room.id, name: room.name, label_id: room.id, polygon, bounds, center, area: Math.abs(polygonArea(room.polygon)) * 1e6, layer: "ROOM-BOUNDARY", source: "meter_layout" };
   });
-  const openings = scene.openings.filter((opening) => !opening.excludedReason && opening.wallId).map((opening) => {
+  const openings = scene.openings.filter((opening) => !opening.excludedReason && opening.wallId).flatMap((opening) => {
+    const curved = opening.curve?.wallIds.map((wallId, index) => ({
+      ...opening, wallId, segment: opening.curve.points.slice(index, index + 2),
+    })) ?? [];
+    return [...curved, opening];
+  }).map((opening) => {
     const [a, b] = opening.segment.map(cadPoint);
     const kind = opening.kind === "window" ? "window" : "door";
     return { kind, center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, width: Math.hypot(b.x - a.x, b.y - a.y),
       layer: kind.toUpperCase(), source: "meter_layout", raw: { start: a, end: b, wall_id: opening.wallId,
-        room_ids: opening.roomIds, opening_kind: opening.kind, sill_mm: opening.sillM * 1000, height_mm: opening.heightM * 1000 } };
+        room_ids: opening.roomIds, opening_kind: opening.kind, sill_mm: opening.sillM * 1000, height_mm: opening.heightM * 1000,
+        ...(opening.glazingSystem ? { glazing_system: opening.glazingSystem } : {}) } };
   });
   const floorHeight = scene.walls.map((wall) => wall.heightM).sort((a, b) => a - b);
   return {

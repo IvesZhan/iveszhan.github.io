@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>大成乐府 V2 · 交换空间</title>
+  <link rel="stylesheet" href="./shared-scene.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+  <header class="masthead">
+    <a href="../">交换空间</a>
+    <a href="./shared-scene-workbench.html">查看 V2 户型</a>
+  </header>
+  <main>
+    <h1>金地大成乐府 <span>杏白奶油风 · V2</span></h1>
+    <section class="viewer" aria-label="大成乐府方案展示">
+      <header class="toolbar">
+        <div class="modes" role="group" aria-label="查看方式">
+          <button type="button" data-mode="preview" aria-pressed="true">区域预览</button>
+          <button type="button" data-mode="walk" aria-pressed="false">3D 漫游</button>
+        </div>
+        <label class="area-picker" id="area-controls">区域 <select id="area"></select></label>
+        <button type="button" id="fullscreen" aria-pressed="false">全屏</button>
+      </header>
+      <div class="stage">
+        <div id="walk-stage" hidden></div>
+        <figure id="preview-stage">
+          <img id="preview-image" alt="" hidden>
+          <figcaption id="caption" hidden></figcaption>
+        </figure>
+      </div>
+      <footer id="angle-controls" class="angle-strip" aria-label="选择预览角度"></footer>
+      <footer id="walk-actions" class="walk-actions" hidden>
+        <output id="walk-status">正在载入 3D 场景…</output>
+        <div class="move-controls">
+          <button type="button" id="guide" hidden>沿路线参观</button>
+          <button type="button" data-move="forward" aria-label="前进">↑</button>
+          <button type="button" data-move="left" aria-label="左移">←</button>
+          <button type="button" data-move="back" aria-label="后退">↓</button>
+          <button type="button" data-move="right" aria-label="右移">→</button>
+        </div>
+      </footer>
+      <p id="message" role="status">正在打开方案…</p>
+    </section>
+  </main>
+  <script type="module" src="./shared-scene.js"></script>
+</body>
+</html>

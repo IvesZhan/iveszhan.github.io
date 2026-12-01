@@ -97,26 +97,49 @@ function hingedDoor(cut, start, end, across) {
   const hinge = hingeAtStart ? start : end;
   const closedEnd = hingeAtStart ? end : start;
   const openEnd = offset(hinge, across, (cut.end - cut.start) * Math.sign(side));
+  return doorStates(opening, hinge, closedEnd, openEnd, DOOR_LEAF_THICKNESS_M, true);
+}
+
+function doorStates(opening, hinge, closedEnd, openEnd, thicknessM, open) {
   function leaf(tip) {
     return {
-      openingId: opening.id, start: hinge, end: tip, thicknessM: DOOR_LEAF_THICKNESS_M,
+      openingId: opening.id, start: hinge, end: tip, thicknessM,
       heightM: opening.heightM, sillM: opening.sillM,
     };
   }
-  return { open: true, opened: leaf(openEnd), closed: leaf(closedEnd),
-    openedBox: segmentRectangle(hinge, openEnd, DOOR_LEAF_THICKNESS_M),
-    closedBox: segmentRectangle(hinge, closedEnd, DOOR_LEAF_THICKNESS_M) };
+  return { open, opened: leaf(openEnd), closed: leaf(closedEnd),
+    openedBox: segmentRectangle(hinge, openEnd, thicknessM),
+    closedBox: segmentRectangle(hinge, closedEnd, thicknessM) };
+}
+
+function blocksDoorSweep(door, point, radius) {
+  const { start, thicknessM } = door.closed;
+  const closed = axes(start, door.closed.end);
+  const opened = axes(start, door.opened.end);
+  const angle = Math.atan2(closed.along[1], closed.along[0]);
+  const delta = Math.atan2(
+    closed.along[0] * opened.along[1] - closed.along[1] * opened.along[0],
+    closed.along[0] * opened.along[0] + closed.along[1] * opened.along[1],
+  );
+  const count = Math.max(1, Math.ceil(Math.abs(delta) * closed.span / 0.025));
+  for (let index = 1; index < count; index++) {
+    const heading = angle + delta * index / count;
+    const tip = offset(start, [Math.cos(heading), Math.sin(heading)], closed.span);
+    if (circleCollision(segmentRectangle(start, tip, thicknessM), point, radius + 0.013)) return true;
+  }
+  return false;
 }
 
 export function createWalkNavigation(scene, options = {}) {
-  const { radius: requestedRadius, eyeHeight, includeDoorLeaves = false } = options;
+  const { radius: requestedRadius, eyeHeight, includeDoorLeaves = false, doorGeometry = null, fixedPanels = [] } = options;
   const radius = Number.isFinite(requestedRadius) && requestedRadius > 0 ? Math.max(0.04, requestedRadius) : 0.18;
   const bodyHeight = (Number.isFinite(eyeHeight) && eyeHeight > 0 ? eyeHeight : 1.56) + 0.12;
   const rooms = scene.rooms.filter((room) => !room.excludeFromRoutes).map(roomBounds);
   const roomIds = new Set(rooms.map(({ room }) => room.id));
-  const obstacles = [];
+  const obstacles = fixedPanels.map(({ start, end, thicknessM }) => segmentRectangle(start, end, thicknessM));
   const bridges = [];
   const doors = new Map();
+  const authoredDoors = doorGeometry && new Map(doorGeometry.map((door) => [door.openingId, door]));
   const openingsByWall = new Map();
   let entrance = null;
 
@@ -153,7 +176,11 @@ export function createWalkNavigation(scene, options = {}) {
       }
       if (cut.opening.id === scene.entranceId) entrance = { midpoint, across, halfDepth, insideRooms };
       if (includeDoorLeaves) {
-        const door = hingedDoor(cut, offset(wall.start, along, cut.start), offset(wall.start, along, cut.end), across);
+        const geometry = authoredDoors?.get(cut.opening.id);
+        const door = authoredDoors
+          ? geometry && doorStates(cut.opening, geometry.hinge, geometry.closedTip,
+            geometry.openTip, geometry.thicknessM, geometry.initiallyOpen)
+          : hingedDoor(cut, offset(wall.start, along, cut.start), offset(wall.start, along, cut.end), across);
         if (door) doors.set(cut.opening.id, door);
       }
     }
@@ -280,7 +307,11 @@ export function createWalkNavigation(scene, options = {}) {
   function setDoorOpen(openingId, open, position = null) {
     const door = doors.get(openingId);
     if (!door || typeof open !== "boolean") return false;
-    if (isPoint(position) && circleCollision(open ? door.openedBox : door.closedBox, position, radius)) return false;
+    if (door.open === open) return true;
+    if (isPoint(position) && (
+      circleCollision(open ? door.openedBox : door.closedBox, position, radius) ||
+      authoredDoors && blocksDoorSweep(door, position, radius)
+    )) return false;
     door.open = open;
     return true;
   }

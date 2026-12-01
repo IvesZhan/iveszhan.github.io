@@ -24,6 +24,7 @@ const NAMES_EN = {
   '餐桌':'Dining Table', '六人餐桌':'6-Seat Dining Table', '圆桌':'Round Table', '餐椅':'Dining Chair', '岛台':'Kitchen Island',
   '吧椅':'Bar Stool', '橱柜台面':'Kitchen Counter', '燃气灶':'Gas Stove', '水槽':'Sink', '冰箱':'Fridge', '餐边柜':'Sideboard',
   '马桶':'Toilet', '浴室柜':'Vanity', '双盆浴室柜':'Double Vanity', '淋浴房':'Shower', '淋浴区':'Shower Area', '浴缸':'Bathtub',
+  '洗晒区':'Laundry Area', '顶装晾衣架':'Ceiling Drying Rack',
   '洗衣机':'Washer', '洗衣池':'Laundry Sink', '电热水器':'Water Heater', '储物柜':'Storage Cabinet', '65 寸电视':'65" TV',
   '55 寸电视':'55" TV', '对开门冰箱':'French-door Fridge', '柜机空调':'Floor AC', '挂机空调':'Wall AC', '洗碗机':'Dishwasher',
   '蒸烤箱高柜':'Oven Tower', '烘干机':'Dryer', '空气净化器':'Air Purifier', '长书桌':'Long Desk', '办公椅':'Office Chair',
@@ -42,7 +43,8 @@ function applyStaticLang(){
 
 /* ======================= 独立样板实例 ======================= */
 const EDITOR_DESIGN = window.floorplanStudioDesign;
-const { walls: WALLS, windows: WINS, doors: DOORS, slides: SLIDES, passages: PASSAGES, rooms: ROOMS } = EDITOR_DESIGN;
+const { walls: WALLS, windows: WINS, curvedWindows: CURVED_WINS = [], doors: DOORS, slides: SLIDES, passages: PASSAGES, rooms: ROOMS } = EDITOR_DESIGN;
+const CURVED_WIN_BOUNDS = CURVED_WINS.flatMap(({ segmentBounds }) => segmentBounds);
 const EMBEDDED = Boolean(EDITOR_DESIGN.embedded), READONLY = Boolean(EDITOR_DESIGN.readOnly);
 const MATS = {
   wood:    {name:'橡木地板', price:320, sw:'#d8b88a'},
@@ -85,7 +87,7 @@ const LIB = [
     ['piano','立式钢琴',1500,600,'#1f1d1b'],['treadmill','跑步机',800,1800,'#3a3a3c'],['armchair','阅读椅',750,800,'#c9a98a']]},
 ];
 const typeColor = t => { for (const c of LIB) for (const i of c.items) if (i[0]===t) return i[4]; return '#eee'; };
-const furnitureTypes = new Set(LIB.flatMap(group => group.items.map(([type]) => type)));
+const furnitureTypes = new Set(['dryingrack', ...LIB.flatMap(group => group.items.map(([type]) => type))]);
 
 let _n = 1;
 const uid = () => 'f' + Date.now().toString(36) + (_n++);
@@ -166,7 +168,7 @@ const bbox = poly => { const xs = poly.map(p=>p[0]), ys = poly.map(p=>p[1]); ret
 function aabb(f){ const a = f.rot*Math.PI/180, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)); return {hw:f.w/2*c + f.d/2*s, hh:f.w/2*s + f.d/2*c}; }
 const fmt = (n, d=2) => n.toFixed(d);
 const norm = a => ((Math.round(a) % 360) + 360) % 360;
-function snapRects(){ return WALLS.filter((w,i) => !state.demolished.includes('w'+i)).concat(WINS); }
+function snapRects(){ return WALLS.filter((w,i) => !state.demolished.includes('w'+i)).concat(WINS, CURVED_WIN_BOUNDS); }
 
 /* ======================= 颜色 / 材质图案 ======================= */
 function hex2rgb(h){ h = h.replace('#',''); if (h.length===3) h = h.split('').map(c=>c+c).join(''); const n = parseInt(h,16); return [(n>>16)&255,(n>>8)&255,n&255]; }
@@ -265,6 +267,11 @@ function furnSVG(t,w,d,c){
     case 'shower': return rc(x,y,w,d,c) + ln(x,y,x+w,y+d,DASH) + ln(x+w,y,x,y+d,DASH) + `<circle r="45" fill="#fff" ${ST}/>`;
     case 'bathtub': return rc(x,y,w,d,c,'rx="40"') + rc(x+80,y+80,w-160,d-160,'#fff',`rx="${m*.33}"`) + `<circle cx="${x+w-260}" cy="0" r="35" fill="#ccc" ${ST}/>`;
     case 'washer': case 'dryer': return rc(x,y,w,d,c,'rx="30"') + rc(x,y,w,d*.14,shade(c,.9)) + `<circle cy="${d*.06}" r="${m*.34}" fill="#fff" ${ST}/><circle cy="${d*.06}" r="${m*.24}" fill="${t==='dryer'?'#e9dccb':'#cfdde4'}" ${ST}/>`;
+    case 'dryingrack': {
+      let s = rc(x,y,w,d,c,`rx="25" fill-opacity=".18" ${DASH}`);
+      for (const at of [.14,.38,.62,.86]) s += ln(x+w*.06,y+d*at,x+w*.94,y+d*at,`${DASH} opacity=".66"`);
+      return s;
+    }
     case 'crib': {
       let s = rc(x,y,w,d,c,'rx="20"') + rc(x+45,y+45,w-90,d-90,'#fff','rx="20"');
       for (let sx = x+90; sx < x+w-60; sx += 90) s += ln(sx,y,sx,y+45,'opacity=".5"') + ln(sx,y+d-45,sx,y+d,'opacity=".5"');
@@ -310,7 +317,7 @@ function renderRooms(){
   let s = '';
   ROOMS.forEach(r => s += `<polygon class="room" data-room="${r.id}" points="${r.poly.map(p=>p.join(',')).join(' ')}" fill="url(#m-${state.rooms[r.id].mat})"/>`);
   const sill = ([a,b,c,d]) => `<rect x="${a}" y="${b}" width="${c-a}" height="${d-b}" fill="#e2dacb" stroke="#b9b0a0" stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
-  for (const door of [...DOORS, ...SLIDES, ...PASSAGES]) s += sill(door.rect);
+  for (const door of [...DOORS, ...SLIDES, ...PASSAGES]) if (!door.continuousFloor) s += sill(door.rect);
   $('#gRooms').innerHTML = s;
 }
 
@@ -348,6 +355,11 @@ function renderOpenings(){
     if (w >= h) [1/3,2/3].forEach(t => s += `<line x1="${x0}" y1="${y0+h*t}" x2="${x1}" y2="${y0+h*t}" ${WS}/>`);
     else [1/3,2/3].forEach(t => s += `<line x1="${x0+w*t}" y1="${y0}" x2="${x0+w*t}" y2="${y1}" ${WS}/>`);
   });
+  for (const { outline, guides } of CURVED_WINS) {
+    const svgPoints = (points) => points.map(([x, y]) => `${x},${y}`).join(' ');
+    s += `<polygon points="${svgPoints(outline)}" fill="#f7fbfd" ${WS}/>`;
+    for (const guide of guides) s += `<polyline points="${svgPoints(guide)}" fill="none" ${WS}/>`;
+  }
   const DS = 'stroke="#3d3a34" stroke-width="1" vector-effect="non-scaling-stroke"';
   DOORS.forEach(d => {
     const [hx,hy] = d.h, L = d.len, T = 40;
@@ -357,7 +369,15 @@ function renderOpenings(){
     s += `<polygon points="${hx},${hy} ${ox},${oy} ${ox+d.c[0]*T},${oy+d.c[1]*T} ${hx+d.c[0]*T},${hy+d.c[1]*T}" fill="#fff" stroke="${col}" stroke-width="${d.entry?1.8:1}" vector-effect="non-scaling-stroke"/>`;
     s += `<path d="M${ox} ${oy}A${L} ${L} 0 0 ${sweep} ${cx} ${cy}" fill="none" ${DS} stroke-dasharray="5 3" opacity=".7"/>`;
   });
-  SLIDES.forEach(({rect:[x0,y0,x1,y1],v}) => {
+  SLIDES.forEach(({rect:[x0,y0,x1,y1],v,parkedPanel}) => {
+    if (parkedPanel) {
+      const [left,front,right,back] = parkedPanel.rect;
+      s += `<rect x="${left}" y="${front}" width="${right-left}" height="${back-front}" fill="#f5eee5" ${DS}/>`;
+      const f = parkedPanel.frame;
+      if (v) s += `<path d="M${x0} ${y0+f}H${x1}M${x0} ${y1-f}H${x1}" ${DS}/>`;
+      else s += `<path d="M${x0+f} ${y0}V${y1}M${x1-f} ${y0}V${y1}" ${DS}/>`;
+      return;
+    }
     if (v){ const L = y1-y0, m = (x0+x1)/2; s += `<rect x="${m-45}" y="${y0}" width="40" height="${L*.55}" fill="#fff" ${DS}/><rect x="${m+5}" y="${y1-L*.55}" width="40" height="${L*.55}" fill="#fff" ${DS}/>`; }
     else { const L = x1-x0, m = (y0+y1)/2; s += `<rect x="${x0}" y="${m-45}" width="${L*.55}" height="40" fill="#fff" ${DS}/><rect x="${x1-L*.55}" y="${m+5}" width="${L*.55}" height="40" fill="#fff" ${DS}/>`; }
   });

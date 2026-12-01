@@ -248,6 +248,59 @@
           "colorSpace": "sRGB"
         }
       }
+    },
+    "apricot-porcelain-800": {
+      "source": "https://ambientcg.com/view?id=Marble018",
+      "license": "https://docs.ambientcg.com/license/",
+      "tileSizeM": [
+        1.6,
+        1.6
+      ],
+      "adjustments": "Four 800 mm cuts of the ivory stone source, with recessed grout, a shallow rolled edge and satin glaze.",
+      "textures": {
+        "color": {
+          "file": "apricot-porcelain-800-color.jpg",
+          "source": "ivory-stone-color.jpg",
+          "width": 1536,
+          "height": 1536,
+          "bytes": 491199,
+          "sha256": "8581e29091e453c2b41a42a73c4706325a8367555b1cf4752c3cdde9c81e44e7",
+          "colorSpace": "sRGB"
+        },
+        "roughness": {
+          "file": "apricot-porcelain-800-roughness.jpg",
+          "source": "ivory-stone-roughness.jpg",
+          "width": 1536,
+          "height": 1536,
+          "bytes": 533054,
+          "sha256": "1dabfd866173d828f70a353359de9582f4fec5424e1947813c2e3eb30d401b63",
+          "colorSpace": "linear"
+        },
+        "normal": {
+          "file": "apricot-porcelain-800-normal.jpg",
+          "source": "ivory-stone-normal.jpg",
+          "width": 1536,
+          "height": 1536,
+          "bytes": 94385,
+          "sha256": "e2c5b0432912775110b55892304f12723e642888b09abcaf00b0a5ee0bad461a",
+          "colorSpace": "linear"
+        }
+      }
+    },
+    "cream-still-life-and-leaves": {
+      "source": "OpenAI image generation for the Jindi V2 bedroom wall prints",
+      "license": null,
+      "adjustments": "Two original square compositions on one atlas, framed individually in the master bedroom and second guest bedroom.",
+      "textures": {
+        "color": {
+          "file": "cream-still-life-and-leaves.jpg",
+          "width": 1774,
+          "height": 887,
+          "bytes": 609281,
+          "sha256": "6427318eee4362b83bb7f21e294181a5467c304aee9e26914eb889e976f72c31",
+          "colorSpace": "sRGB"
+        }
+      }
     }
   },
   "licenseText": "https://creativecommons.org/publicdomain/zero/1.0/",

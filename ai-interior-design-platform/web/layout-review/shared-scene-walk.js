@@ -1,0 +1,521 @@
+import * as THREE from "./vendor/three.module.min.js";
+import { GLTFLoader } from "./vendor/addons/loaders/GLTFLoader.js";
+import { getLayoutBounds, loadLayoutScene } from "./scene.js";
+import { createWalkNavigation } from "./walk-navigation.js";
+import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js";
+import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
+import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
+import { addLivingDetails } from "./shared-scene-living-details.js";
+import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
+
+const directionKeys = new Map([
+  ["KeyW", "forward"], ["ArrowUp", "forward"],
+  ["KeyS", "back"], ["ArrowDown", "back"],
+  ["KeyA", "left"], ["ArrowLeft", "left"],
+  ["KeyD", "right"], ["ArrowRight", "right"],
+]);
+const directions = new Set(directionKeys.values());
+const vertical = new THREE.Vector3(0, 1, 0);
+const walkingSpeed = 1.65;
+const isVector = (value, size) => Array.isArray(value) && value.length === size && value.every(Number.isFinite);
+
+function disposeModel(model) {
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
+  const images = new Set();
+  model.traverse(({ geometry, material }) => {
+    if (geometry) geometries.add(geometry);
+    for (const entry of [].concat(material || [])) {
+      materials.add(entry);
+      for (const texture of Object.values(entry).filter((value) => value?.isTexture)) {
+        textures.add(texture);
+        if (typeof texture.image?.close === "function") images.add(texture.image);
+      }
+    }
+  });
+  geometries.forEach((geometry) => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+  textures.forEach((texture) => texture.dispose());
+  images.forEach((image) => image.close());
+}
+
+function bindDoorMeshes(model, doors) {
+  const nodes = new Map();
+  model.traverse((node) => {
+    nodes.set(node.userData.name || node.name, node);
+  });
+  return new Map(doors.map((door) => {
+    const node = nodes.get(door.nodeName);
+    if (!node?.parent) throw new Error("漫游模型缺少与门窗配置对应的门扇。");
+    const [x, z] = door.hinge;
+    const opened = Math.atan2(door.openTip[1] - z, door.openTip[0] - x);
+    const closed = Math.atan2(door.closedTip[1] - z, door.closedTip[0] - x);
+    const axis = vertical.clone().applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    const openedPose = node.quaternion.clone();
+    const closedPose = openedPose.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(axis, opened - closed));
+    return [door.openingId, { node, openedPose, closedPose }];
+  }));
+}
+
+function softenDaylightShadows(model, sun) {
+  // This scene has one shadow-casting directional light with an orthographic
+  // shadow camera. Depth separation gives the penumbra width in shadow UVs.
+  const camera = sun.shadow.camera;
+  const spread = (camera.far - camera.near) / (camera.right - camera.left) * 0.013;
+  const disk = Array.from({length: 16}, (_, i) => {
+    const radius = Math.sqrt((i + 0.5) / 16);
+    const angle = i * Math.PI * (3 - Math.sqrt(5));
+    return new THREE.Vector2(radius * Math.cos(angle), radius * Math.sin(angle));
+  });
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  const start = chunk.indexOf("#if defined( SHADOWMAP_TYPE_PCF )", chunk.indexOf("float getShadow("));
+  const end = chunk.indexOf("#elif defined( SHADOWMAP_TYPE_PCF_SOFT )", start);
+  if (start < 0 || end < 0) return;
+  const sampled = chunk.slice(0, start) + `#if defined( SHADOWMAP_TYPE_PCF )
+    vec2 texel = 1.0 / shadowMapSize;
+    float sumDepth = 0.0, blockers = 0.0;
+    for (int i = 0; i < 8; i++) {
+      vec2 offset = sunDisk[2 * i] * texel * 5.0;
+      float depth = unpackRGBAToDepth(texture2D(shadowMap, shadowCoord.xy + offset));
+      if (depth < shadowCoord.z) { sumDepth += depth; blockers += 1.0; }
+    }
+    float gap = max(0.0, shadowCoord.z - sumDepth / max(blockers, 1.0));
+    float radius = blockers > 0.0 ? clamp(gap * sunSpread, texel.x, 12.0 * texel.x) : texel.x;
+    shadow = 0.0;
+    for (int i = 0; i < 16; i++) {
+      shadow += texture2DCompare(shadowMap, shadowCoord.xy + radius * sunDisk[i], shadowCoord.z);
+    }
+    shadow *= 0.0625;
+  ` + chunk.slice(end);
+  const materials = new Set();
+  model.traverseVisible(mesh => {
+    for (const m of [].concat(mesh.material || [])) if (m.isMeshStandardMaterial) materials.add(m);
+  });
+  for (const material of materials) {
+    const previous = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    material.customProgramCacheKey = () => key + ":daylight-penumbra";
+    material.onBeforeCompile = (shader, renderer) => {
+      previous.call(material, shader, renderer);
+      shader.uniforms.sunDisk = {value: disk};
+      shader.uniforms.sunSpread = {value: spread};
+      shader.fragmentShader = shader.fragmentShader.replace("#include <shadowmap_pars_fragment>",
+        "uniform vec2 sunDisk[16]; uniform float sunSpread;\n" + sampled);
+    };
+    material.needsUpdate = true;
+  }
+}
+
+function lightModel(world, model, renderer, scene, indirect) {
+  world.add(new THREE.HemisphereLight(0xfffaf1, 0xd7caba, indirect ? 0.20 : 1.5));
+  const suns = [];
+  model.traverse((node) => {
+    if (node.isDirectionalLight) suns.push(node);
+    if (!node.isMesh) return;
+    node.receiveShadow = true;
+    node.castShadow = [].concat(node.material).some((material) =>
+      !material.transparent && !material.isMeshBasicMaterial);
+  });
+  const sun = suns[0];
+  if (!sun) return;
+
+  const { minX, minZ, maxX, maxZ } = getLayoutBounds(scene);
+  const center = new THREE.Vector3((minX + maxX) * 0.5, 1.4, (minZ + maxZ) * 0.5);
+  const reach = Math.max(6, Math.hypot(maxX - minX, maxZ - minZ) / 2 + 1.2);
+  const incoming = sun.target.getWorldPosition(new THREE.Vector3())
+    .sub(sun.getWorldPosition(new THREE.Vector3())).normalize();
+  world.attach(sun);
+  sun.position.copy(center).addScaledVector(incoming, -reach * 2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.bias = -0.00016;
+  sun.shadow.normalBias = 0.025;
+  if (model.userData.livingDetails === "jindi-v2-cream") {
+    // Preserve the solar bearing recorded in the wall irradiance atlas.
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.normalBias = 0.006;
+    sun.shadow.radius = 2.0;
+    sun.intensity *= 1.52;
+  }
+  Object.assign(sun.shadow.camera, {
+    left: -reach, right: reach, top: reach, bottom: -reach, near: 0.2, far: reach * 4,
+  });
+  sun.shadow.camera.updateProjectionMatrix();
+  if (model.userData.livingDetails === "jindi-v2-cream") softenDaylightShadows(model, sun);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+}
+
+function selectInitialPose(scene, navigation, initialPose) {
+  const viewpoint = scene.viewpoints?.find((entry) => entry.roomId === "dining") ?? scene.viewpoints?.[0];
+  const source = initialPose ?? viewpoint?.walkView ?? viewpoint;
+  const requested = source?.position ?? source?.positionM;
+  const target = source?.target ?? source?.targetM;
+  const start = isVector(requested, 3) ? [requested[0], requested[2]] : null;
+  const position = start && navigation.canOccupy(start)
+    ? start
+    : navigation.spawn(start ? navigation.roomAt(start)?.id : null, start) ?? navigation.spawn();
+  if (!position) throw new Error("户型没有可站立的漫游机位。");
+  const vector = isVector(requested, 3) && isVector(target, 3)
+    ? target.map((value, index) => value - requested[index]) : [0, 0, -1];
+  const fieldOfView = source?.verticalFov ?? source?.verticalFovDeg;
+  return {
+    position,
+    yaw: Math.atan2(-vector[0], -vector[2]),
+    pitch: Math.atan2(vector[1], Math.hypot(vector[0], vector[2])),
+    fieldOfView: Number.isFinite(fieldOfView) ? THREE.MathUtils.clamp(fieldOfView, 28, 85) : 54,
+  };
+}
+
+export async function mountSharedSceneWalk(container, {
+  layout, modelUrl, initialPose, onRoomChange, onStatus, doors = [], fixedPanels = [], irradiance, walkPresentation,
+} = {}) {
+  onStatus?.("正在载入 3D 漫游…");
+  const scene = loadLayoutScene(layout);
+  const requestedPosition = initialPose?.position ?? initialPose?.positionM;
+  const eyeHeight = isVector(requestedPosition, 3) && requestedPosition[1] > 0
+    ? requestedPosition[1] : 1.56;
+  const navigation = createWalkNavigation(scene, { eyeHeight, includeDoorLeaves: doors.length > 0, doorGeometry: doors, fixedPanels });
+  if (doors.some(({ openingId }) => !navigation.doorLeaf(openingId))) {
+    throw new Error("漫游门扇和保存的门洞无法对应。");
+  }
+  const initial = selectInitialPose(scene, navigation, initialPose);
+  const model = (await new GLTFLoader().loadAsync(modelUrl)).scene;
+  // The finish pass can reposition luminaires; preserve the loaded bundle for remounts.
+  const lightField = irradiance?.roomEmitters ? { ...irradiance, roomEmitters: irradiance.roomEmitters.map((light) => ({ ...light })) } : irradiance;
+  let visuals;
+  let renderer;
+  try {
+    visuals = bindDoorMeshes(model, doors);
+    await addLivingDetails(THREE, model, walkPresentation?.livingDetails, scene, lightField?.roomEmitters ?? []);
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+  } catch (error) {
+    disposeModel(model);
+    throw error;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = model.userData.livingDetails === "jindi-v2-cream" ? 0.92 : 1.15;
+  const world = new THREE.Scene();
+  world.background = new THREE.Color(0xece6dc);
+  world.add(model);
+  for (const door of doors) {
+    const visual = visuals.get(door.openingId);
+    if (navigation.doorLeaf(door.openingId)?.open === false) visual.node.quaternion.copy(visual.closedPose);
+  }
+  const cream = model.userData.livingDetails === "jindi-v2-cream";
+  let floorOcclusion;
+  if (cream) {
+    const { minX, minZ, maxX, maxZ } = getLayoutBounds(scene);
+    const floorBounds = [minX, minZ, maxX, maxZ];
+    floorOcclusion = bakeFloorOcclusion(renderer, model, floorBounds);
+    if (floorOcclusion) model.traverseVisible(({ material }) => {
+      for (const entry of [].concat(material || [])) {
+        const ground = entry.userData.floorOcclusion;
+        if (!ground) continue;
+        ground.texture.value = floorOcclusion.texture;
+        ground.extent.value.fromArray(floorBounds);
+      }
+    });
+  }
+  const probe = walkPresentation?.specularProbe;
+  const roomSpecular = cream && probe ? prepareRoomSpecular(renderer, world, model, scene, navigation, probe.bounds) : null;
+  const indirect = attachSharedSceneIrradiance(model, scene, lightField, walkPresentation?.livingDetails?.openRoomIds);
+  lightModel(world, model, renderer, scene, indirect);
+  const washer = cream && scene.items.find(item => item.id === "v2-laundry-washer");
+  let laundrySpecular;
+  if (washer && probe) {
+    const distance = washer.depthM / 2 + 0.35;
+    laundrySpecular = createSharedSpecularProbe({
+      renderer, world, model, intensity: 0.88,
+      position: [washer.center[0] - Math.sin(washer.rotationRad) * distance,
+        washer.bottomM + washer.heightM * 0.69, washer.center[1] + Math.cos(washer.rotationRad) * distance],
+      materialFilter: material => material.userData.applianceFinish,
+    });
+  }
+  const specular = probe && createSharedSpecularProbe({
+    renderer, world, model, position: probe.position, bounds: probe.bounds,
+    materialFilter: material => !roomSpecular?.reserved.has(material),
+  });
+  const canRenderReflection = renderer.extensions.has("EXT_color_buffer_float") ||
+    renderer.extensions.has("EXT_color_buffer_half_float");
+  const floorReflection = canRenderReflection ? createSharedFloorReflection(model) : null;
+  const camera = new THREE.PerspectiveCamera(initial.fieldOfView, 1, 0.025, 525);
+  camera.rotation.order = "YXZ";
+
+  const canvas = renderer.domElement;
+  canvas.tabIndex = 0;
+  canvas.setAttribute("aria-label", "第一人称漫游。方向键或 WASD 移动，拖动转向，点击门扇开关门。");
+  Object.assign(canvas.style, { display: "block", width: "100%", height: "100%", touchAction: "none" });
+  container.append(canvas);
+
+  const eventScope = new AbortController();
+  const { signal } = eventScope;
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  const buttonDirections = new Set();
+  const heldKeys = new Set();
+  let frame = 0;
+  let lastFrame;
+  let position = initial.position;
+  let yaw = initial.yaw;
+  let pitch = initial.pitch;
+  let roomId;
+  let pointer;
+  let disposed = false;
+  let visible = false;
+  let idleProbe;
+
+  function reportRoom() {
+    const room = navigation.roomAt(position);
+    // The doorway strip between two room polygons belongs to the room just left.
+    if (!room && roomId) return;
+    const next = room?.id ?? null;
+    if (next === roomId) return;
+    roomId = next;
+    onRoomChange?.(roomId, room);
+    if (roomSpecular && window.requestIdleCallback) {
+      window.cancelIdleCallback(idleProbe);
+      const adjacent = new Set(scene.openings.filter(opening => opening.kind==="door" && opening.roomIds.includes(next))
+        .flatMap(opening => opening.roomIds.filter(id => id!==next)));
+      const queue = [...adjacent];
+      const warm = () => {
+        roomSpecular.ensure(queue.shift(),floorReflection?.suppress);
+        if (queue.length) idleProbe = window.requestIdleCallback(warm);
+      };
+      if (queue.length) idleProbe = window.requestIdleCallback(warm);
+    }
+  }
+
+  function draw() {
+    if (disposed || !visible) return;
+    camera.position.set(position[0], eyeHeight, position[1]);
+    camera.rotation.set(pitch, yaw, 0);
+    roomSpecular?.ensure(roomId ?? navigation.roomAt(position)?.id, floorReflection?.suppress);
+    floorReflection?.capture(renderer, world, camera);
+    renderer.render(world, camera);
+  }
+
+  function resize() {
+    const { clientWidth: width, clientHeight: height } = container;
+    visible = width > 0 && height > 0;
+    if (!visible) return;
+    renderer.setSize(width, height, false);
+    floorReflection?.resize(width, height);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    draw();
+  }
+
+  function readPose() {
+    const [x, z] = position;
+    const span = Math.cos(pitch);
+    return {
+      position: [x, eyeHeight, z],
+      target: [x - Math.sin(yaw) * span, eyeHeight + Math.sin(pitch), z - Math.cos(yaw) * span],
+      verticalFov: camera.fov,
+      roomId,
+    };
+  }
+
+  function move(delta) {
+    if (disposed || !isVector(delta, 2)) return readPose();
+    position = navigation.move(position, delta);
+    reportRoom();
+    draw();
+    return readPose();
+  }
+
+  function turn(horizontal, upward) {
+    if (disposed || !Number.isFinite(horizontal) || !Number.isFinite(upward)) return;
+    yaw += horizontal;
+    pitch = THREE.MathUtils.clamp(pitch + upward, -1.27, 1.27);
+    draw();
+  }
+
+  function lookAt(target) {
+    if (disposed || !isVector(target, 3)) return readPose();
+    const dx = target[0] - position[0];
+    const dz = target[2] - position[1];
+    const span = Math.hypot(dx, dz);
+    if (span < 0.001) return readPose();
+    yaw = Math.atan2(-dx, -dz);
+    pitch = THREE.MathUtils.clamp(Math.atan2(target[1] - eyeHeight, span), -1.27, 1.27);
+    draw();
+    return readPose();
+  }
+
+  function setViewpoint(view) {
+    const candidate = view?.position;
+    if (disposed || !isVector(candidate, 3) || !isVector(view.target, 3) ||
+        Math.abs(candidate[1] - eyeHeight) > 0.001 ||
+        !navigation.canOccupy([candidate[0], candidate[2]])) return false;
+    clearInput();
+    position = [candidate[0], candidate[2]];
+    if (Number.isFinite(view.verticalFov)) {
+      camera.fov = THREE.MathUtils.clamp(view.verticalFov, 28, 85);
+      camera.updateProjectionMatrix();
+    }
+    reportRoom();
+    lookAt(view.target);
+    return true;
+  }
+
+  function renderViewImage(view) {
+    const fieldOfView = Number.isFinite(view.verticalFov)
+      ? THREE.MathUtils.clamp(view.verticalFov, 28, 85)
+      : camera.fov;
+    const still = new THREE.PerspectiveCamera(fieldOfView, 1.5, camera.near, camera.far);
+    still.position.fromArray(view.position);
+    still.lookAt(new THREE.Vector3().fromArray(view.target));
+    const pixelRatio = renderer.getPixelRatio();
+    const canvasSize = renderer.getSize(new THREE.Vector2());
+    try {
+      roomSpecular?.ensure(view.roomId ?? navigation.roomAt([still.position.x,still.position.z])?.id, floorReflection?.suppress);
+      renderer.setPixelRatio(1);
+      renderer.setSize(1800, 1200, false);
+      floorReflection?.resize(1800, 1200);
+      floorReflection?.capture(renderer, world, still);
+      renderer.render(world, still);
+      return new Promise((resolve, reject) => {
+        canvas.toBlob((image) => image ? resolve(image) : reject(new Error("无法保存机位图")), "image/png");
+      });
+    } finally {
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(canvasSize.x, canvasSize.y, false);
+      floorReflection?.resize(canvasSize.x, canvasSize.y);
+      draw();
+    }
+  }
+
+  function setDoorOpen(id, open) {
+    const door = visuals.get(id);
+    if (disposed || !door || !navigation.setDoorOpen(id, open, position)) return false;
+    door.node.quaternion.copy(open ? door.openedPose : door.closedPose);
+    renderer.shadowMap.needsUpdate = true;
+    onStatus?.("");
+    draw();
+    return true;
+  }
+
+  function frameStep(time) {
+    frame = 0;
+    const elapsed = lastFrame === undefined ? 0 : Math.min((time - lastFrame) / 1000, 0.05);
+    lastFrame = time;
+    const active = new Set([...heldKeys].map((code) => directionKeys.get(code)).concat([...buttonDirections]));
+    const forward = Number(active.has("forward")) - Number(active.has("back"));
+    const side = Number(active.has("right")) - Number(active.has("left"));
+    const distance = elapsed * walkingSpeed / Math.max(1, Math.hypot(forward, side));
+    if (distance && (forward || side)) {
+      move([(side * Math.cos(yaw) - forward * Math.sin(yaw)) * distance,
+        (-side * Math.sin(yaw) - forward * Math.cos(yaw)) * distance]);
+    }
+    schedule();
+  }
+
+  function schedule() {
+    if (!frame && !disposed && (heldKeys.size || buttonDirections.size)) frame = requestAnimationFrame(frameStep);
+    else if (!heldKeys.size && !buttonDirections.size) lastFrame = undefined;
+  }
+
+  function setInput(direction, active) {
+    if (!directions.has(direction)) return;
+    if (active) buttonDirections.add(direction);
+    else buttonDirections.delete(direction);
+    schedule();
+  }
+
+  function clearInput() {
+    heldKeys.clear();
+    buttonDirections.clear();
+    cancelAnimationFrame(frame);
+    frame = 0;
+    lastFrame = undefined;
+  }
+
+  canvas.addEventListener("keydown", (event) => {
+    if (!directionKeys.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    heldKeys.add(event.code);
+    schedule();
+  }, { signal });
+  window.addEventListener("keyup", (event) => {
+    heldKeys.delete(event.code);
+    schedule();
+  }, { signal });
+  canvas.addEventListener("blur", clearInput, { signal });
+  window.addEventListener("blur", clearInput, { signal });
+  document.addEventListener("visibilitychange", clearInput, { signal });
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || pointer) return;
+    canvas.focus({ preventScroll: true });
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY };
+    canvas.setPointerCapture(event.pointerId);
+  }, { signal });
+  canvas.addEventListener("pointermove", (event) => {
+    if (pointer?.id !== event.pointerId) return;
+    const { clientX: x, clientY: y } = event;
+    if (!pointer.dragged && Math.hypot(x - pointer.startX, y - pointer.startY) < 4) return;
+    pointer.dragged = true;
+    turn((pointer.x - x) * 0.0045, (pointer.y - y) * 0.0045);
+    pointer.x = x;
+    pointer.y = y;
+  }, { signal });
+  canvas.addEventListener("pointerup", (event) => {
+    if (pointer?.id !== event.pointerId) return;
+    const dragged = pointer.dragged;
+    pointer = null;
+    if (dragged) return;
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    pointerNdc.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2);
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hit = raycaster.intersectObject(model, true).find(({ object }) => object.isMesh);
+    if (!hit || hit.distance > 2.4) return;
+    const registered = [...visuals].find(([, { node }]) => {
+      for (let leaf = hit.object; leaf; leaf = leaf.parent) if (leaf === node) return true;
+      return false;
+    });
+    if (!registered) return;
+    const [id] = registered;
+    if (!setDoorOpen(id, !navigation.doorLeaf(id)?.open)) onStatus?.("门扇附近有遮挡，请退开再试。");
+  }, { signal });
+  function cancelPointer(event) {
+    if (pointer?.id === event.pointerId) pointer = null;
+  }
+  canvas.addEventListener("pointercancel", cancelPointer, { signal });
+  canvas.addEventListener("lostpointercapture", cancelPointer, { signal });
+
+  const resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(container);
+  resize();
+  reportRoom();
+  onStatus?.("");
+
+  return {
+    move, turn, lookAt, setViewpoint, readPose, setInput, clearInput, renderViewImage,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (idleProbe !== undefined) window.cancelIdleCallback(idleProbe);
+      clearInput();
+      eventScope.abort();
+      resizeObserver.disconnect();
+      floorReflection?.dispose();
+      floorOcclusion?.dispose();
+      specular?.dispose();
+      laundrySpecular?.dispose();
+      indirect?.dispose();
+      roomSpecular?.dispose();
+      disposeModel(model);
+      world.traverse((node) => node.shadow?.dispose());
+      world.clear();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      canvas.remove();
+    },
+  };
+}

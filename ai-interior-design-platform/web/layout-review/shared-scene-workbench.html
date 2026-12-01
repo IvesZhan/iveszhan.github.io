@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>金地大成乐府 V2 户型工作台预览</title>
+<style>
+  :root { color: #26372e; background: #f4f7f3; font-family: "PingFang SC", sans-serif; }
+  body { margin: 0; }
+  header { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px; font-size: 14px; }
+  header a { color: #315c49; }
+  iframe { display: block; width: 100%; height: calc(100dvh - 48px); border: 0; }
+  .floorplan-studio-actions { display: none; }
+  #notice { margin: 16px; }
+</style></head><body>
+<header><strong>V2 户型工作台预览</strong><a href="./shared-scene.html">返回方案</a></header>
+<main id="workbench"><p id="notice" role="status">正在读取户型…</p></main>
+<script type="module">
+import { mountFloorplanStudio } from "../floorplan-studio/bridge.js";
+const holder = document.getElementById("workbench");
+const notice = document.getElementById("notice");
+try {
+  const response = await fetch("../assets/projects/jindi-v2-walk/layout.json", { cache: "no-cache" });
+  if (!response.ok) throw new Error("户型暂时无法载入。");
+  const source = await response.json();
+  mountFloorplanStudio(holder, { source, styleId: "cream", readOnly: true, initialMode: "2d",
+    onError: (error) => { notice.hidden = false; notice.textContent = error.message; } });
+  notice.hidden = true;
+} catch (error) {
+  notice.textContent = error.message;
+}
+</script>
+</body></html>

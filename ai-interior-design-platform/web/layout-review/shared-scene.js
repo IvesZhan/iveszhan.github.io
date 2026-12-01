@@ -1,0 +1,247 @@
+const element = id => document.getElementById(id);
+const viewer = document.querySelector(".viewer");
+const walkStage = element("walk-stage");
+const walkActions = element("walk-actions");
+const walkStatus = element("walk-status");
+const message = element("message");
+const areaPicker = element("area");
+const previewStage = element("preview-stage");
+const image = element("preview-image");
+const caption = element("caption");
+const angles = element("angle-controls");
+const guideButton = element("guide");
+const fullscreen = element("fullscreen");
+const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json", location.href);
+const assetUrl = name => new URL(name, manifestUrl).href;
+
+let mode = "preview";
+let bundle;
+let walker;
+let loadingWalk;
+let guide;
+let nextWaypoint = 0;
+let activeRoom;
+let walkRoom;
+
+async function readJson(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("暂时无法读取方案资源");
+  return response.json();
+}
+
+function announce(text = "") {
+  message.textContent = text;
+  message.hidden = !text;
+}
+
+function setWalkStatus(text) {
+  const hint = bundle.doors?.length ? "WASD 或方向键移动，拖动转向，点门扇开关门" : "WASD 或方向键移动，拖动转向";
+  walkStatus.textContent = [walkRoom, text || hint].filter(Boolean).join(" · ");
+}
+
+function selectAngle(angle) {
+  const description = activeRoom.label + " · " + angle.label;
+  image.alt = description;
+  image.src = assetUrl(angle.url);
+  image.hidden = false;
+  caption.textContent = description;
+  caption.hidden = false;
+  for (const button of angles.children) {
+    button.setAttribute("aria-pressed", String(button.dataset.angle === angle.id));
+  }
+  if (mode === "preview") announce();
+}
+
+function selectArea(room, angle = room.angles[0]) {
+  activeRoom = room;
+  areaPicker.value = room.id;
+  angles.replaceChildren(...room.angles.map(view => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.angle = view.id;
+    const thumbnail = document.createElement("img");
+    thumbnail.alt = "";
+    thumbnail.src = assetUrl(view.thumbnail);
+    button.append(thumbnail, view.label);
+    button.addEventListener("click", () => selectAngle(view));
+    return button;
+  }));
+  selectAngle(angle);
+}
+
+async function showMode(next) {
+  if (!bundle || mode === next) return;
+  mode = next;
+  const walk = next === "walk";
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === next));
+  }
+  walkStage.hidden = walkActions.hidden = !walk;
+  previewStage.hidden = angles.hidden = element("area-controls").hidden = walk;
+  announce();
+  if (!walk) {
+    guide?.abort();
+    walker?.clearInput();
+    return;
+  }
+  if (!walker) await loadWalk();
+}
+
+async function loadWalk() {
+  guideButton.hidden = true;
+  guideButton.textContent = "沿路线参观";
+  const pending = loadingWalk ??= mountWalk();
+  try {
+    const instance = await pending;
+    walker = instance;
+    if (mode === "walk") walkStage.querySelector("canvas")?.focus({ preventScroll: true });
+    guideButton.hidden = !route().length;
+    for (const button of document.querySelectorAll("[data-move]")) button.disabled = false;
+  } catch (error) {
+    if (mode === "walk") {
+      walkStatus.textContent = "3D 漫游暂时无法打开";
+      guideButton.hidden = false;
+      guideButton.textContent = "重新载入";
+    }
+    console.error(error);
+  } finally {
+    if (loadingWalk === pending) loadingWalk = undefined;
+  }
+}
+
+async function mountWalk() {
+  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js");
+  walkStatus.textContent = "正在载入 3D 场景…";
+  for (const button of document.querySelectorAll("[data-move]")) button.disabled = true;
+  const [layout, irradiance] = await Promise.all([
+    readJson(assetUrl(bundle.layout.url)),
+    bundle.irradiance && readJson(assetUrl(bundle.irradiance.url)),
+  ]);
+  return mountSharedSceneWalk(walkStage, {
+    layout, irradiance, modelUrl: assetUrl(bundle.model.url),
+    initialPose: bundle.walkStart || bundle.views[0], doors: bundle.doors,
+    fixedPanels: bundle.fixedPanels, walkPresentation: bundle.walkPresentation,
+    onRoomChange(_id, room) {
+      walkRoom = room?.name;
+      setWalkStatus();
+    },
+    onStatus: setWalkStatus,
+  });
+}
+
+const route = () => bundle.walkPresentation?.route ?? bundle.route ?? [];
+
+async function guideTour() {
+  if (!walker) return loadWalk();
+  if (guide) {
+    guide.abort();
+    return;
+  }
+  if (nextWaypoint === 0 && !walker.setViewpoint(bundle.walkStart || bundle.views[0])) {
+    setWalkStatus("当前门扇挡住了路线起点");
+    return;
+  }
+  const controller = new AbortController();
+  guide = controller;
+  guideButton.textContent = "停止参观";
+  try {
+    const points = route();
+    for (; nextWaypoint < points.length && !controller.signal.aborted; nextWaypoint++) {
+      const point = points[nextWaypoint];
+      const height = walker.readPose().position[1];
+      let now = performance.now();
+      let stoppedFor = 0;
+      let facingWaypoint = false;
+      for (;;) {
+        const previousTime = now;
+        now = await new Promise(requestAnimationFrame);
+        if (controller.signal.aborted) return;
+        const [x, , z] = walker.readPose().position;
+        const distance = Math.hypot(point[0] - x, point[1] - z);
+        if (distance < 0.004) break;
+        if (!facingWaypoint) {
+          walker.lookAt([point[0], height, point[1]]);
+          facingWaypoint = true;
+        }
+        const frameTime = Math.min(now - previousTime, 50);
+        const step = Math.min(distance, frameTime * 0.00135);
+        const [afterX, , afterZ] = walker.move([(point[0] - x) * step / distance, (point[1] - z) * step / distance]).position;
+        stoppedFor = Math.hypot(afterX - x, afterZ - z) < step / 3 ? stoppedFor + frameTime : 0;
+        if (stoppedFor > 350) {
+          setWalkStatus("前方受阻，可开门或手动调整路线");
+          return;
+        }
+      }
+    }
+    nextWaypoint = 0;
+    setWalkStatus("路线已走完");
+  } finally {
+    guide = undefined;
+    guideButton.textContent = "沿路线参观";
+  }
+}
+
+function setupFullscreen() {
+  const fallback = "is-viewport-fullscreen";
+  const update = () => {
+    const expanded = document.fullscreenElement === viewer || viewer.classList.contains(fallback);
+    fullscreen.textContent = expanded ? "退出全屏" : "全屏";
+    fullscreen.setAttribute("aria-pressed", String(expanded));
+  };
+  fullscreen.addEventListener("click", async () => {
+    if (document.fullscreenElement === viewer) await document.exitFullscreen();
+    else if (viewer.classList.contains(fallback)) viewer.classList.remove(fallback);
+    else {
+      try { await viewer.requestFullscreen(); }
+      catch { viewer.classList.add(fallback); }
+    }
+    update();
+  });
+  document.addEventListener("fullscreenchange", update);
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !viewer.classList.contains(fallback)) return;
+    viewer.classList.remove(fallback);
+    update();
+    fullscreen.focus();
+  });
+}
+
+async function start() {
+  bundle = await readJson(manifestUrl);
+  if (bundle.schema !== "shared-interior-scene/v1" || !bundle.previews?.length) throw new Error("方案预览暂时不可用");
+  for (const room of bundle.previews) areaPicker.add(new Option(room.label, room.id));
+  areaPicker.addEventListener("change", () => selectArea(bundle.previews.find(room => room.id === areaPicker.value)));
+  image.addEventListener("error", () => {
+    if (mode === "preview") announce("这张预览图暂时无法打开，可切换到其他角度");
+  });
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.addEventListener("click", () => showMode(button.dataset.mode));
+  }
+  for (const button of document.querySelectorAll("[data-move]")) {
+    button.addEventListener("pointerdown", event => {
+      if (!walker) return;
+      guide?.abort();
+      button.setPointerCapture(event.pointerId);
+      walker.setInput(button.dataset.move, true);
+    });
+    for (const event of ["lostpointercapture", "pointerup", "pointercancel"]) {
+      button.addEventListener(event, () => walker?.setInput(button.dataset.move, false));
+    }
+  }
+  guideButton.addEventListener("click", guideTour);
+  walkStage.addEventListener("pointerdown", () => guide?.abort());
+  walkStage.addEventListener("keydown", event => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD"].includes(event.code)) guide?.abort();
+  });
+  setupFullscreen();
+  const viewId = new URLSearchParams(location.hash.slice(1)).get("view");
+  const room = bundle.previews.find(item => item.id === viewId?.replace(/^room-/, "") ||
+    item.angles.some(angle => angle.id === viewId)) ?? bundle.previews[0];
+  selectArea(room, room.angles.find(angle => angle.id === viewId));
+  if (new URLSearchParams(location.search).get("mode") === "walk") await showMode("walk");
+}
+
+start().catch(error => {
+  announce(error.message || "方案暂时无法打开");
+  console.error(error);
+});

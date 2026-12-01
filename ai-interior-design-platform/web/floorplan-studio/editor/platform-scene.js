@@ -7,7 +7,7 @@ const validType = new Set([
   "sofa", "cornersofa", "armchair", "beanbag", "coffeetable", "sidetable", "tvstand", "rug",
   "shoecab", "floorlamp", "plant", "table", "roundtable", "island", "barstool", "counter", "stove",
   "ksink", "fridge", "cabinet", "toilet", "vanity", "shower", "bathtub", "washer", "waterheater",
-  "tv", "aircon", "acwall", "dishwasher", "ovencol", "dryer", "purifier", "officechair", "piano", "treadmill",
+  "tv", "aircon", "acwall", "dishwasher", "ovencol", "dryer", "dryingrack", "purifier", "officechair", "piano", "treadmill",
 ]);
 const validColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 const defaultHeights = {
@@ -16,7 +16,7 @@ const defaultHeights = {
   sidetable: 0.52, tvstand: 0.38, rug: 0.013, shoecab: 2.3, floorlamp: 1.6, plant: 1.25, table: 0.74,
   roundtable: 0.74, island: 0.9, barstool: 0.88, counter: 0.86, stove: 0.023, ksink: 0.285,
   fridge: 1.8, cabinet: 0.9, toilet: 0.8, vanity: 1.15, shower: 2.05, bathtub: 0.6, washer: 0.85,
-  waterheater: 0.55, tv: 0.8, dishwasher: 0.85, dryer: 0.85,
+  waterheater: 0.55, tv: 0.8, dishwasher: 0.85, dryer: 0.85, dryingrack: 0.18,
 };
 
 function defaultType({ shape, name, id }) {
