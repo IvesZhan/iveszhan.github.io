@@ -200,6 +200,7 @@ async function loadList(openId, append = false) {
 }
 
 async function start() {
+  el("back").href = "./";
   if (projectId || versionId) {
     if (!/^rt-[a-f0-9]{32}$/.test(projectId || "") || !/^rv-[a-f0-9]{32}$/.test(versionId || "")) {
       el("history").hidden = true;

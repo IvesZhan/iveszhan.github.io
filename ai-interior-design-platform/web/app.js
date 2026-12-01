@@ -1,13 +1,15 @@
 import { APP_CONFIG } from "./config.js?v=studio-version-save";
 import { loadLayoutScene, toFloorPlan } from "./layout-review/scene.js?v=studio-version-save";
 import { createVrBackgroundMusic } from "./vr-background-music.js";
-import { makeRealtimeStudioUrl, makeRoomRenderUrl, makeRefinementUrl, readRealtimeShare, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=manual-refinement";
+import { makeRealtimeStudioUrl, makeRefinementUrl, readRealtimeShare, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=scheme-entry-2";
 import { createRealtimeDesignSummary } from "./realtime-design-summary.js?v=studio-version-save";
 
 const vrPreviewSamples = 8;
 const vrPreviewPanoramaWidth = 4096;
 const vrPreviewPanoramaHeight = 2048;
 const showCreateCardInCaseLibrary = true;
+const benchmarkProjectId = "rt-9130433aaa4e4d669c901915200a079c";
+const completePresentation = "jindi-cream";
 const staticPanoramaTemplateManifests = [
   {
     sampleId: "generated-style-library-v1",
@@ -79,8 +81,6 @@ const detailRoomName = document.querySelector("#detailRoomName");
 const detailSummary = document.querySelector("#detailSummary");
 const previewFloorPlan = document.querySelector("[data-preview-floor-plan]");
 const detailArea = document.querySelector("#detailArea");
-const detailStyle = document.querySelector("#detailStyle");
-const detailDelivery = document.querySelector("#detailDelivery");
 const detailRoomTabs = document.querySelector("#detailRoomTabs");
 const inlineVrPreview = document.querySelector("[data-inline-vr-preview]");
 const inlineVrStage = document.querySelector("[data-inline-vr-stage]");
@@ -504,7 +504,7 @@ const floorPreviewFocusQuantile = 0.08;
 const floorPreviewFocusPaddingRatio = 0.18;
 const floorPreviewVisibleBoundsPaddingRatio = 0.08;
 
-let activeTab = "samples";
+let activeTab = new URLSearchParams(location.search).get("project") ? "opening-scheme" : "samples";
 // Preserve explicit visitor choices, never a stale static manifest's default.
 const selectedProjectVersions = new Map();
 let activeSampleId = availableSamples[0]?.id || "";
@@ -600,7 +600,10 @@ renderScheme();
 updateGenerateState();
 setTab(activeTab);
 if (/^#share=/.test(window.location.hash)) syncRealtimeShare();
-else loadRealtimeProjects().then(openRequestedRealtimeProject);
+else {
+  openRequestedRealtimeProject();
+  loadRealtimeProjects();
+}
 window.addEventListener("hashchange", syncRealtimeShare);
 
 function apiFetch(url, options = {}) {
@@ -706,7 +709,7 @@ function openLoginDialog(nextTab = "") {
   window.setTimeout(() => loginAccountInput?.focus(), 0);
 }
 
-function closeLoginDialog() {
+function closeLoginDialog({ cancelled = true } = {}) {
   if (!loginDialog) {
     return;
   }
@@ -714,6 +717,7 @@ function closeLoginDialog() {
   body.classList.remove("is-login-dialog-open");
   pendingLoginTab = "";
   realtimeLoginAction = null;
+  if (cancelled && activeTab === "opening-scheme") setTab("samples");
   setLoginSubmitting(false);
 }
 
@@ -870,11 +874,11 @@ async function handleLoginSubmit(event) {
     isAccountLoggedIn = true;
     applyAuthState();
     const targetTab = pendingLoginTab;
-    closeLoginDialog();
+    closeLoginDialog({ cancelled: false });
     if (targetTab) {
       setTab(targetTab);
     }
-    if (useCloudSession) await loadRealtimeProjects();
+    if (useCloudSession) loadRealtimeProjects();
     if (afterRealtimeLogin) await afterRealtimeLogin();
   } catch (error) {
     setLoginStatus(error.message || "登录失败，请稍后重试。");
@@ -4213,7 +4217,8 @@ function showRealtimeProject({ project, version, versions = [version] }) {
   const area = floorPlan.room_boundaries.reduce((sum, room) => sum + room.area, 0) / 1e6;
   const rtVersions = versions.map((entry) => ({
     ...entry, ...(entry.id === version.id ? { revision: version.revision, brief: version.brief, design: version.design } : {}),
-    title: `V${entry.number} · 3D 方案`, previewLabel: "3D 布局预览", scenes: rooms,
+    title: `V${entry.number} · ${entry.presentation === completePresentation ? "完整方案" : "3D 方案"}`,
+    previewLabel: entry.presentation === completePresentation ? "全屋效果图与 3D 漫游" : "3D 布局预览", scenes: rooms,
     layoutScene: entry.id === version.id ? layout : null, deliverable: false,
   }));
   const sample = {
@@ -5577,6 +5582,10 @@ function setTab(tab) {
     return;
   }
 
+  if (activeTab === "opening-scheme" && !["opening-scheme", "scheme-detail", "realtime-share"].includes(nextTab)) {
+    realtimeLoadSequence += 1;
+    window.history.replaceState(null, "", window.location.pathname);
+  }
   activeTab = nextTab;
   if (nextTab !== "scheme-detail") closeSchemeLayout();
   if (nextTab === "scheme-detail" && getActiveSchemePane() === "layout") setSchemePane("layout");
@@ -5694,7 +5703,8 @@ function isDesignerTab(tab) {
 
 function renderSampleList() {
   closeRealtimeProjectMenu();
-  const cards = [];
+  const benchmark = document.querySelector("#benchmark-card").content;
+  const cards = realtimeProjects.some(project => project.id === benchmarkProjectId) ? [] : [benchmark.cloneNode(true)];
 
   if (showCreateCardInCaseLibrary && canUseDesignerWorkspace) {
     const addButton = document.createElement("button");
@@ -5729,6 +5739,10 @@ function renderSampleList() {
     button.className = project.id === activeSampleId ? "project-card is-active" : "project-card";
     button.innerHTML = `<span class="project-thumb"><img src="./assets/showcase/new-plan-cover-cream.jpg" alt="" loading="lazy" /></span>
       <span class="project-body"><span class="project-eyebrow">我的实时 3D 方案</span><span class="project-title-line"><strong></strong></span></span>`;
+    if (project.id === benchmarkProjectId) {
+      button.querySelector("img").src = benchmark.querySelector("img").src;
+      button.querySelector(".project-eyebrow").textContent = "标杆项目";
+    }
     button.querySelector("strong").textContent = project.title;
     button.addEventListener("click", () => openRealtimeProject(project.id).catch(showRealtimeProjectError));
 
@@ -5764,10 +5778,6 @@ function renderSampleList() {
     cards.push(shell);
   }
 
-  if (!cards.length) {
-    sampleList.replaceChildren(createLibraryEmptyState("暂无案例", "还没有可查看的 3D 方案。"));
-    return;
-  }
   sampleList.replaceChildren(...cards);
 }
 
@@ -5912,12 +5922,10 @@ function renderScheme() {
     if (inlineVrPreview) inlineVrPreview.hidden = true;
     detailImage.hidden = true;
   } else renderPreviewVr(sample, activeVersion, room);
-  detailRoomName.textContent = realtime ? "整屋布局" : previewVrAvailable ? "全屋 VR" : (room?.name || "方案预览");
+  detailRoomName.textContent = activeVersion?.presentation === completePresentation ? "完整方案" : realtime ? "整屋布局" : previewVrAvailable ? "全屋 VR" : (room?.name || "方案预览");
   detailSummary.textContent = realtime ? "" : [room?.description, activeVersion?.summary || sample.summary].filter(Boolean).join(" ");
   detailSummary.hidden = !detailSummary.textContent;
   detailArea.textContent = sample.area;
-  detailStyle.textContent = sample.style;
-  detailDelivery.textContent = previewVrAvailable ? "VR全景方案" : activeVersion ? (activeVersion.previewLabel || "效果图预览") : "第一版生成中";
   renderWalkthroughLinks(sample, activeVersion, room);
   renderPreviewFloorPlan(sample, activeVersion);
   renderRealtimeExtras(sample, activeVersion);
@@ -5929,10 +5937,6 @@ function renderScheme() {
   refinementLink.hidden = !canEditRealtime;
   if (canEditRealtime) refinementLink.href = makeRefinementUrl(sample.id, activeVersion.id);
   else refinementLink.removeAttribute("href");
-  const roomRenderLink = realtimeEditorEntry.querySelector("[data-room-render]");
-  roomRenderLink.hidden = !canEditRealtime || activeVersion.styleId !== "cream";
-  if (!roomRenderLink.hidden) roomRenderLink.href = makeRoomRenderUrl(sample.id, activeVersion.id);
-  else roomRenderLink.removeAttribute("href");
 
   renderSceneTabs(detailRoomTabs, realtime || previewVrAvailable ? [] : scenes, activeRoomId, (sceneId) => {
     activeRoomId = sceneId;
@@ -5958,6 +5962,15 @@ function syncRealtimeSchemePreview() {
 
   const attempt = { key, view: null };
   activeRealtimePreview = attempt;
+  if (version.presentation === completePresentation) {
+    const frame = document.createElement("iframe");
+    frame.className = "whole-home-presentation";
+    frame.title = "金地大成乐府全屋效果图与 3D 漫游";
+    frame.allowFullscreen = true;
+    frame.src = "./layout-review/shared-scene.html";
+    realtimePreviewImage.append(frame);
+    return;
+  }
   const status = document.createElement("p");
   status.className = "floorplan-preview-status";
   status.textContent = "正在准备布局预览…";
@@ -7618,7 +7631,7 @@ function renderVersionPane(sample) {
       if (Number.isFinite(created.getTime())) {
         title.textContent = created.toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" });
       }
-      summary.textContent = version.revision > 1 ? "3D 布局预览 · 已覆盖保存" : "3D 布局预览";
+      summary.textContent = version.previewLabel + (version.revision > 1 ? " · 已覆盖保存" : "");
     } else {
       const qualityLabel = version.previewLabel || (sample.previewOnly ? "效果图初稿" : version.deliverable ? "可交付" : isRealPanoramaPackage(version.vrPackage) ? "可查看" : "草稿");
       summary.textContent = version.adjustments?.length

@@ -1,14 +1,13 @@
 import { APP_CONFIG } from "./config.js";
 import { mountFloorplanStudio } from "./floorplan-studio/bridge.js?v=studio-save-feedback";
 import { loadLayoutScene } from "./layout-review/scene.js?v=studio-version-save";
-import { makeRealtimeShareUrl, makeRealtimeStudioUrl, makeRoomRenderUrl, makeRefinementUrl, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=manual-refinement";
+import { makeRealtimeShareUrl, makeRealtimeStudioUrl, makeRefinementUrl, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=scheme-entry-2";
 
 const stage = document.querySelector("[data-studio-stage]");
 const title = document.querySelector("[data-studio-title]");
 const versionLabel = document.querySelector("[data-studio-version]");
 const feedback = document.querySelector("[data-studio-status]");
 const returnLink = document.querySelector("[data-studio-back]");
-const renderButton = document.querySelector("[data-studio-render]");
 const refineButton = document.querySelector("[data-studio-refine]");
 const saveDialog = document.querySelector("[data-studio-save-dialog]");
 const saveForm = saveDialog.querySelector("form");
@@ -52,7 +51,6 @@ function returnUrl(versionId = requestedVersion, edit = false) {
 
 function setSaving(value) {
   saving = value;
-  renderButton.disabled = value;
   refineButton.disabled = value;
   if (value) returnLink.setAttribute("aria-disabled", "true");
   else returnLink.removeAttribute("aria-disabled");
@@ -132,9 +130,8 @@ function openVersion({ project, version }) {
   document.title = `${project.title} · V${version.number} · 3D 设计工作台`;
   returnLink.href = returnUrl(version.id);
   if (requestId) returnLink.textContent = "← 返回精修申请";
-  renderButton.hidden = version.styleId !== "cream";
   refineButton.hidden = Boolean(requestId);
-  async function leaveFor(destination) {
+  async function openRefinement() {
     if (saving) return;
     mounted?.flushDraft?.();
     let savedId = version.id;
@@ -146,12 +143,9 @@ function openVersion({ project, version }) {
       }
       finally { setSaving(false); }
     }
-    const url = new URL(destination(project.id, savedId));
-    if (requestId) url.searchParams.set("refinement", requestId);
-    location.assign(url);
+    location.assign(makeRefinementUrl(project.id, savedId));
   }
-  renderButton.onclick = () => leaveFor(makeRoomRenderUrl);
-  refineButton.onclick = () => leaveFor(makeRefinementUrl);
+  refineButton.onclick = openRefinement;
   const editorUrl = new URL(makeRealtimeStudioUrl(project.id, version.id));
   if (requestId) editorUrl.searchParams.set("refinement", requestId);
   history.replaceState(null, "", editorUrl);
@@ -272,7 +266,6 @@ function openVersion({ project, version }) {
   }
 
   function updateActions() {
-    renderButton.textContent = draft ? "保存并预览" : "房间预览";
     refineButton.textContent = draft ? "保存并申请精修" : "申请精修出图";
   }
   updateActions();
@@ -281,6 +274,8 @@ function openVersion({ project, version }) {
 
 async function start() {
   if (!/^rt-[a-f0-9]{32}$/.test(projectId || "") || (requestedVersion && !/^rv-[a-f0-9]{32}$/.test(requestedVersion))) {
+    returnLink.href = appUrl.href;
+    returnLink.textContent = "返回案例库";
     setStatus("找不到要编辑的方案或版本。", "error");
     return;
   }

@@ -18,6 +18,7 @@ let mode = "preview";
 let bundle;
 let walker;
 let loadingWalk;
+let overview;
 let guide;
 let nextWaypoint = 0;
 let activeRoom;
@@ -80,11 +81,23 @@ async function showMode(next) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === next));
   }
   walkStage.hidden = walkActions.hidden = !walk;
-  previewStage.hidden = angles.hidden = element("area-controls").hidden = walk;
+  previewStage.hidden = angles.hidden = element("area-controls").hidden = mode !== "preview";
+  const overviewStage = element("overview-stage");
+  overviewStage.hidden = mode !== "overview";
   announce();
   if (!walk) {
     guide?.abort();
     walker?.clearInput();
+    if (mode === "overview" && !overview) {
+      try {
+        const [{ mountFloorplanPreview }, scene] = await Promise.all([
+          import("../floorplan-studio/preview-image.js"), readJson(assetUrl(bundle.layout.url)),
+        ]);
+        if (mode === "overview" && !overview) overview = mountFloorplanPreview(overviewStage, { scene, styleId: "cream" });
+      } catch {
+        if (mode === "overview") announce("鸟瞰图载入失败，请切换视图后重试。");
+      }
+    }
     return;
   }
   if (!walker) {

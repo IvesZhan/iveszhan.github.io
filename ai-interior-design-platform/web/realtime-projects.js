@@ -47,12 +47,6 @@ export function makeRealtimeStudioUrl(projectId, versionId) {
   return url.href;
 }
 
-export function makeRoomRenderUrl(projectId, versionId) {
-  const url = new URL("./room-render.html", import.meta.url);
-  url.search = new URLSearchParams({ project: projectId, version: versionId });
-  return url.href;
-}
-
 export function makeRefinementUrl(projectId, versionId) {
   const url = new URL("./refinement.html", import.meta.url);
   if (projectId && versionId) {

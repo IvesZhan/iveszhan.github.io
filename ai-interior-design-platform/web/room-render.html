@@ -2,25 +2,15 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#fbfbf6">
-  <title>房间效果图 · 交换空间</title>
-  <link rel="stylesheet" href="./styles.css?v=cream-stills">
-  <link rel="stylesheet" href="./room-render.css">
+  <title>返回方案 · 交换空间</title>
+  <script>
+    const previous = new URLSearchParams(location.search);
+    const target = new URL("./", location.href);
+    for (const key of ["project", "version"]) {
+      if (previous.has(key)) target.searchParams.set(key, previous.get(key));
+    }
+    location.replace(target.href);
+  </script>
 </head>
-<body class="room-render-page">
-  <header><a id="back" href="./">← 返回方案</a><strong id="title">房间效果图</strong><span id="version"></span></header>
-  <main>
-    <div class="render-toolbar">
-      <label>房间 <select id="rooms" disabled></select></label>
-      <a id="refinement" hidden>申请全屋精修</a>
-      <a id="download" hidden>下载图片</a>
-    </div>
-    <figure><img id="picture" hidden alt=""><figcaption id="caption"></figcaption></figure>
-    <p role="status" aria-live="polite" id="status">正在读取已保存的方案…</p>
-    <p role="status" aria-live="polite" id="cloud-status"></p>
-  </main>
-  <script type="module" src="./room-render.js?v=manual-refinement"></script>
-</body>
+<body><a href="./">返回案例库</a></body>
 </html>
