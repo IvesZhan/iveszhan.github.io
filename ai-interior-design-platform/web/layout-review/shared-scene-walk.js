@@ -6,7 +6,7 @@ import { planWalkRoute } from "./walk-route.js";
 import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=child-light";
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
-import { addLivingDetails } from "./shared-scene-living-details.js?v=child-light";
+import { addLivingDetails } from "./shared-scene-living-details.js?v=interior-door-finish";
 import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=wall-shower";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
 

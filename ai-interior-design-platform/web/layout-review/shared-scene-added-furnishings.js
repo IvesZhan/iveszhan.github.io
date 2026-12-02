@@ -68,16 +68,15 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     return mesh(group,new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),48),material,x,y,z);
   }
 
-  // The older rigid interior leaves share a floor-oak material with the bedrooms.
-  // Finish just those leaves and locate each lever opposite the saved hinge.
-  const doorFinish = finish("儿童房 · 杏白门套漆",0xe6ddce,.42).clone();
-  doorFinish.name = "内门 · 杏白缎光漆";
-  doorFinish.normalMap = source.get("Cashmere cabinet doors")?.normalMap ?? null;
-  doorFinish.normalScale.setScalar(.075);
-  const leverFinish = finish("儿童房 · 雾面暖镍五金",0x897965,.32,.62);
-  const hinges = layout.openings.filter(o=>o.doorType==="hinged").map(o=>o.segment[o.hinge==="end"?1:0]);
+  const doorFinish = new T.MeshStandardMaterial({ name: "室内门 · 杏白哑光漆", color: 0xf2e9db, roughness: 0.61 });
+  const leverFinish = new T.MeshStandardMaterial({ name: "室内门 · 拉丝暖镍", color: 0xb3a48f, roughness: 0.42, metalness: 0.48 });
+  const hingedOpenings = layout.openings.filter(opening => opening.doorType === "hinged");
+  const hinges = hingedOpenings.map(opening => opening.segment[opening.hinge === "end" ? 1 : 0]);
   for (const [name,leaf] of names) {
-    if (!/^Open V2 door leaf(?:\.\d+)?$/.test(name) || !leaf.isMesh) continue;
+    if (!leaf.isMesh) continue;
+    if (/^儿童房 · 拉丝执手/.test(name)) leaf.material = leverFinish;
+    if (/^(Hinged door (casing|header)|儿童房门套|儿童房 · 杏绒木饰面内开门)/.test(name)) leaf.material = doorFinish;
+    if (!/^Open V2 door leaf(?:\.\d+)?$/.test(name)) continue;
     leaf.material = doorFinish;
     leaf.geometry.computeBoundingBox();
     const bounds = leaf.geometry.boundingBox;
@@ -93,6 +92,32 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
       rail(leaf,leverFinish,[x,y,z+.008*side],[x,y,z+.046*side],.009);
       rail(leaf,leverFinish,[x+ .007*latch,y,z+.046*side],
         [x-.098*latch,y-.005,z+.049*side],.010,.008);
+    }
+  }
+
+  // The legacy lining ends behind the wall face. A slim planted architrave
+  // bridges each plaster-to-jamb seam without narrowing the saved opening.
+  const walls = new Map(layout.walls.map(wall => [wall.id, wall]));
+  for (const opening of hingedOpenings) {
+    const wall = walls.get(opening.wallId);
+    if (!wall || opening.id === "child-door" || opening.id === "front-door") continue;
+    const [[x0, z0], [x1, z1]] = opening.segment;
+    const width = Math.hypot(x1 - x0, z1 - z0);
+    const height = opening.heightM;
+    const trimWidth = 0.036;
+    const trimDepth = 0.020;
+    const lining = new T.Group();
+    lining.name = opening.name + " · 杏白门套收边";
+    lining.position.set((x0 + x1) / 2, opening.sillM, (z0 + z1) / 2);
+    lining.rotation.y = Math.atan2(z0 - z1, x1 - x0);
+    model.add(lining);
+
+    const jamb = new T.BoxGeometry(trimWidth, height, trimDepth);
+    const lintel = new T.BoxGeometry(width + 2 * trimWidth, trimWidth, trimDepth);
+    for (const side of [-1, 1]) {
+      const z = side * (wall.thicknessM / 2 + 0.008 - trimDepth / 2);
+      for (const edge of [-1, 1]) mesh(lining, jamb, doorFinish, edge * (width + trimWidth) / 2, height / 2, z);
+      mesh(lining, lintel, doorFinish, 0, height + trimWidth / 2, z);
     }
   }
   function fitMirror(glass, roomId) {
