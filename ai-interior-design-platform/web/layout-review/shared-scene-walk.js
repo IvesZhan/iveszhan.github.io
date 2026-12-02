@@ -6,7 +6,7 @@ import { planWalkRoute } from "./walk-route.js";
 import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=child-light";
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
-import { addLivingDetails } from "./shared-scene-living-details.js?v=interior-door-trim";
+import { addLivingDetails } from "./shared-scene-living-details.js?v=room-textiles";
 import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=wall-shower";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
 
@@ -157,7 +157,11 @@ function lightModel(world, model, renderer, scene, indirect) {
   sun.shadow.normalBias = 0.025;
   if (model.userData.livingDetails === "jindi-v2-cream") {
     // Preserve the solar bearing recorded in the wall irradiance atlas.
-    sun.shadow.mapSize.set(2048, 2048);
+    // The full apartment shares one shadow map. A finer grid resolves the
+    // sill and basin edges seen at arm’s length. Cap mobile allocation.
+    const shadowSize = Math.min(renderer.capabilities.maxTextureSize,
+      matchMedia("(pointer: fine)").matches ? 3072 : 2048);
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.normalBias = 0.006;
     sun.shadow.radius = 2.0;
     sun.intensity *= 1.52;

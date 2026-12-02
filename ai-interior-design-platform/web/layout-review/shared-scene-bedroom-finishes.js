@@ -1,6 +1,6 @@
 import { applyGroundContact } from "./shared-scene-floor-occlusion.js";
 
-import { dressSavedBeds } from "./shared-scene-bedding.js";
+import { dressSavedBeds } from "./shared-scene-bedding.js?v=room-textiles";
 import { finishMasterBedside } from "./shared-scene-master-bedside.js";
 
 async function bedroomOak(THREE) {
@@ -68,10 +68,11 @@ function romanShade(THREE, rail, fabric, width) {
     const v = j / rows;
     for (let i = 0; i <= divisions; i++) {
       const u = i / divisions;
-      const turn = Math.PI * j / 10;
-      const sag = 0.012 * Math.sin(Math.PI * u) * v;
-      const belly = 0.044 * Math.abs(Math.sin(turn)) * (0.79 + 0.21 * u);
-      xyz.push((u - 0.5) * width, -length * v - sag - 0.014 * Math.sin(2 * turn),
+      const turn = Math.PI * folds * v;
+      // Lift cords hold the hem locally while the spans between them sag.
+      const sag = (0.006 + 0.016 * Math.sin(Math.PI * (2 * u + 0.09)) ** 2) * v;
+      const belly = 0.047 * Math.sin(turn) ** 2 * (0.79 + 0.21 * u);
+      xyz.push((u - 0.5) * width, -length * v - sag - 0.010 * Math.sin(2 * turn),
         belly + 0.008 * Math.sin(Math.PI * u));
       uv.push(u * width / 0.42, -v * 1.6);
       if (j < rows && i < divisions) {
