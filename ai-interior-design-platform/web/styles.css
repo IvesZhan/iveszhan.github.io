@@ -1495,9 +1495,34 @@ body.is-login-dialog-open {
 .decision-panel.compact {
   display: flex;
   flex-direction: column;
-  align-content: stretch;
-  overflow-y: auto;
+  align-self: start;
+  height: auto;
+  overflow: visible;
 }
+
+.scheme-design-notes h3 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.scheme-design-notes dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.scheme-design-notes dl div {
+  display: grid;
+  grid-template-columns: 3.6em minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.scheme-design-notes dt { color: var(--muted); }
+.scheme-design-notes dd { margin: 0; color: var(--ink); }
+.scheme-meta div[hidden] { display: none; }
 
 .realtime-editor-entry:not([hidden]) {
   flex: none;
@@ -1581,7 +1606,7 @@ body.is-login-dialog-open {
 .preview-floor-plan {
   display: grid;
   gap: 10px;
-  margin-top: auto;
+  margin-top: 0;
 }
 
 .preview-floor-plan[hidden] {

@@ -21,10 +21,21 @@ let loadingWalk;
 let overview;
 let guide;
 let nextWaypoint = 0;
-let activeRoom;
 let walkRoom;
 let requestedView;
 const walkViews = new Map();
+const designReferences = [
+  { id: "living", angle: "客厅望向餐厅", walkView: "living-to-dining" },
+  { id: "dining", angle: "餐厅望向客厅与江景", walkView: "dining" },
+  { id: "kitchen", angle: "橱柜与操作台" },
+  { id: "entry", angle: "入户与收纳" },
+  { id: "master", angle: "床头与窗边" },
+  { id: "guest", angle: "床头与窗边" },
+  { id: "flex", angle: "床头与窗边" },
+  { id: "child", angle: "床与书桌" },
+  { id: "master-bath", angle: "淋浴区与台盆" },
+  { id: "public-bath", angle: "淋浴区与台盆" },
+];
 
 async function readJson(url) {
   const response = await fetch(url);
@@ -42,35 +53,26 @@ function setWalkStatus(text) {
   walkStatus.textContent = [walkRoom, text || hint].filter(Boolean).join(" · ");
 }
 
-function selectAngle(angle) {
-  requestedView = angle.walkView;
-  const description = activeRoom.label + " · " + angle.label;
-  image.alt = description;
-  image.src = assetUrl(angle.url);
+function selectArea({ id, label, angle, walkView }) {
+  requestedView = walkView ?? `room-${id}`;
+  areaPicker.value = id;
+  const description = `${label} · ${angle}`;
+  image.alt = `${description}设计参考图`;
+  image.src = assetUrl(`design-references/${id}.webp`);
   image.hidden = false;
-  caption.textContent = description;
+  caption.textContent = `${description} · 设计参考`;
   caption.hidden = false;
   for (const button of angles.children) {
-    button.setAttribute("aria-pressed", String(button.dataset.angle === angle.id));
+    const selected = button.dataset.area === id;
+    button.setAttribute("aria-pressed", String(selected));
+    if (selected && angles.clientWidth) {
+      const strip = angles.getBoundingClientRect();
+      const tab = button.getBoundingClientRect();
+      if (tab.left < strip.left) angles.scrollLeft += tab.left - strip.left - 8;
+      else if (tab.right > strip.right) angles.scrollLeft += tab.right - strip.right + 8;
+    }
   }
   if (mode === "preview") announce();
-}
-
-function selectArea(room, angle = room.angles[0]) {
-  activeRoom = room;
-  areaPicker.value = room.id;
-  angles.replaceChildren(...room.angles.map(view => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.dataset.angle = view.id;
-    const thumbnail = document.createElement("img");
-    thumbnail.alt = "";
-    thumbnail.src = assetUrl(view.thumbnail);
-    button.append(thumbnail, view.label);
-    button.addEventListener("click", () => selectAngle(view));
-    return button;
-  }));
-  selectAngle(angle);
 }
 
 async function showMode(next) {
@@ -246,10 +248,26 @@ function setupFullscreen() {
 async function start() {
   bundle = await readJson(manifestUrl);
   if (bundle.schema !== "shared-interior-scene/v1" || !bundle.previews?.length) throw new Error("方案预览暂时不可用");
-  for (const room of bundle.previews) areaPicker.add(new Option(room.label, room.id));
-  areaPicker.addEventListener("change", () => selectArea(bundle.previews.find(room => room.id === areaPicker.value)));
+  const areas = designReferences.map(reference => ({
+    ...reference,
+    label: bundle.previews.find(room => room.id === reference.id).label,
+  }));
+  for (const area of areas) {
+    areaPicker.add(new Option(area.label, area.id));
+    const button = document.createElement("button");
+    const thumbnail = document.createElement("img");
+    button.type = "button";
+    button.dataset.area = area.id;
+    thumbnail.alt = "";
+    thumbnail.src = assetUrl(`design-references/${area.id}-thumb.webp`);
+    button.append(thumbnail, area.label);
+    button.addEventListener("click", () => selectArea(area));
+    angles.append(button);
+  }
+  areaPicker.disabled = false;
+  areaPicker.addEventListener("change", () => selectArea(areas.find(area => area.id === areaPicker.value)));
   image.addEventListener("error", () => {
-    if (mode === "preview") announce("这张预览图暂时无法打开，可切换到其他角度");
+    if (mode === "preview") announce("这张设计参考图暂时无法打开，可切换到其他区域");
   });
   for (const button of document.querySelectorAll("[data-mode]")) {
     button.addEventListener("click", () => showMode(button.dataset.mode));
@@ -274,9 +292,12 @@ async function start() {
   const viewId = new URLSearchParams(location.hash.slice(1)).get("view");
   const matchesView = angle => viewId && (angle.id === viewId || angle.walkView === viewId);
   const room = bundle.previews.find(item => item.id === viewId?.replace(/^room-/, "") ||
-    item.angles.some(matchesView)) ?? bundle.previews[0];
-  selectArea(room, room.angles.find(matchesView));
-  if (new URLSearchParams(location.search).get("mode") === "walk") await showMode("walk");
+    item.angles.some(matchesView));
+  selectArea(areas.find(area => area.id === room?.id) ?? areas[0]);
+  if (new URLSearchParams(location.search).get("mode") === "walk") {
+    requestedView = room?.angles.find(matchesView)?.walkView ?? viewId ?? undefined;
+    await showMode("walk");
+  }
 }
 
 start().catch(error => {

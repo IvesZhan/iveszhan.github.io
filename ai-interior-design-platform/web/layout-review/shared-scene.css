@@ -9,10 +9,25 @@ body { margin: 0; }
 main { width: min(calc(100% - 32px), 1240px); margin: 22px auto; }
 h1 { margin: 0 0 14px; font-size: clamp(23px, 3.2vw, 34px); font-weight: 640; }
 h1 span { display: inline-block; margin-left: .45em; font-size: .48em; font-weight: 500; color: #52665a; }
-.viewer { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; border: 1px solid #d6e3d8; border-radius: 12px; background: #fcfdf9; }
+.viewer { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; border: 1px solid #d6e3d8; border-radius: 12px; background: #fcfdf9; }
 .toolbar { min-height: 56px; padding: 8px 12px; }
 .modes { display: flex; align-items: center; gap: 4px; padding: 3px; border-radius: 9px; background: #eff3ec; }
-.area-picker { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: #476253; white-space: nowrap; }
+.view-actions { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; }
+.area-picker { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #476253; white-space: nowrap; }
+.area-select { position: relative; display: inline-flex; }
+.area-select select { appearance: none; min-width: 112px; padding-inline: 12px 32px; }
+.area-select::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 13px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid #315c49;
+  border-bottom: 1.5px solid #315c49;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
 button, select { color: inherit; border: 1px solid #d9e5da; border-radius: 7px; background: #fcfdf9; min-height: 36px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; }
 .modes button { border-color: transparent; background: transparent; }
 button:hover:not(:disabled) { background: #edf5ec; }
@@ -25,8 +40,8 @@ button[aria-pressed="true"] { color: #225d45; background: #e0efe4; border-color:
 #caption { position: absolute; bottom: 10px; left: 12px; border-radius: 5px; padding: 4px 8px; background: #fcfdf9; font-size: 12px; }
 #walk-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .angle-strip, .walk-actions { min-height: 48px; padding: 8px 12px; }
-.angle-strip { display: flex; flex-wrap: wrap; gap: 6px; }
-.angle-strip button { display: flex; align-items: center; gap: 7px; padding: 4px 8px 4px 4px; }
+.angle-strip { display: flex; gap: 6px; overflow-x: auto; }
+.angle-strip button { display: flex; flex: none; align-items: center; gap: 7px; padding: 4px 8px 4px 4px; white-space: nowrap; }
 .angle-strip img { display: block; width: 47px; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 3px; }
 .move-controls { display: flex; flex-wrap: wrap; gap: 4px; }
 .move-controls [data-move] { min-width: 36px; touch-action: none; }

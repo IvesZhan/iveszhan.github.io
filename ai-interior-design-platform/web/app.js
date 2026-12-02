@@ -5922,7 +5922,10 @@ function renderScheme() {
     if (inlineVrPreview) inlineVrPreview.hidden = true;
     detailImage.hidden = true;
   } else renderPreviewVr(sample, activeVersion, room);
-  detailRoomName.textContent = activeVersion?.presentation === completePresentation ? "完整方案" : realtime ? "整屋布局" : previewVrAvailable ? "全屋 VR" : (room?.name || "方案预览");
+  const isCompletePresentation = activeVersion?.presentation === completePresentation;
+  document.querySelector("[data-complete-design-notes]").hidden = !isCompletePresentation;
+  document.querySelector("[data-complete-layout-type]").hidden = !isCompletePresentation;
+  detailRoomName.textContent = isCompletePresentation ? "完整方案" : realtime ? "整屋布局" : previewVrAvailable ? "全屋 VR" : (room?.name || "方案预览");
   detailSummary.textContent = realtime ? "" : [room?.description, activeVersion?.summary || sample.summary].filter(Boolean).join(" ");
   detailSummary.hidden = !detailSummary.textContent;
   detailArea.textContent = sample.area;
@@ -5967,7 +5970,7 @@ function syncRealtimeSchemePreview() {
     frame.className = "whole-home-presentation";
     frame.title = "金地大成乐府全屋效果图与 3D 漫游";
     frame.allowFullscreen = true;
-    frame.src = "./layout-review/shared-scene.html";
+    frame.src = "./layout-review/shared-scene.html?v=jindi-design-refs";
     realtimePreviewImage.append(frame);
     return;
   }
