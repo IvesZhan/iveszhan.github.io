@@ -23,7 +23,7 @@ let nextWaypoint = 0;
 let walkRoom;
 let requestedView;
 const walkViews = new Map();
-const designRevision = "jindi-showers-open";
+const designRevision = "jindi-bath-tile";
 const designReferences = [
   { id: "living", angle: "客厅望向餐厅", walkView: "living-to-dining" },
   { id: "sofa", roomId: "living", thumbnailLabel: "沙发与洗晒区", angle: "背墙与窗边通道", walkView: "detail-sofa" },
