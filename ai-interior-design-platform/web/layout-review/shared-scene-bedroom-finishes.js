@@ -1,6 +1,6 @@
 import { applyGroundContact } from "./shared-scene-floor-occlusion.js";
 
-import { dressSavedBeds } from "./shared-scene-bedding.js?v=jindi-child-kitchen";
+import { dressSavedBeds } from "./shared-scene-bedding.js?v=single-cotton";
 import { finishBedroomBedside } from "./shared-scene-master-bedside.js?v=study-oak";
 import { applyWoodWash } from "./shared-scene-wood-wash.js";
 

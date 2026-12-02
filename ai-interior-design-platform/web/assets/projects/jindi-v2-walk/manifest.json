@@ -47,6 +47,14 @@
       "verticalFov": 54
     },
     {
+      "id": "child-from-hall",
+      "name": "儿童房入口望向洗晒区",
+      "roomId": "child",
+      "position": [6.55, 1.55, -4.25],
+      "target": [5.96, 0.95, -1.55],
+      "verticalFov": 60
+    },
+    {
       "name": "洗晒区",
       "id": "laundry",
       "roomId": "laundry",

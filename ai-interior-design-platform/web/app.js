@@ -6002,7 +6002,7 @@ function syncRealtimeSchemePreview() {
     frame.className = "whole-home-presentation";
     frame.title = "金地大成乐府全屋效果图与 3D 漫游";
     frame.allowFullscreen = true;
-    frame.src = "./layout-review/shared-scene.html?v=study-oak";
+    frame.src = "./layout-review/shared-scene.html?v=single-cotton";
     realtimePreviewImage.append(frame);
     return;
   }

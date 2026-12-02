@@ -219,7 +219,7 @@ function pillow(T,part,size,pivotHeight,phase,sleeping,material,master) {
     geometry.rotateY(.020*Math.sin(phase+.3));
     geometry.computeBoundingBox();
     const board = part.parent?.children.find(node => node.userData.v2_item_id === part.userData.v2_item_id
-      && (node.userData.name || node.name).endsWith("收边软包床头"));
+      && /收边软包床头$|圆角床头$/.test(node.userData.name || node.name));
     const setback = board ? localBounds(T,board,part).max.z - .003 - geometry.boundingBox.min.z : 0;
     geometry.translate(0, pivotHeight - geometry.boundingBox.min.y, setback);
     part.geometry = geometry;
@@ -365,6 +365,7 @@ function fitSimulatedBedding(T, cover, deck, drape, cotton, lining, knit, relief
       !size.every(value => Number.isFinite(value) && value > 0)) return false;
 
   const finishes = { Duvet: cotton, Turnback: lining, Throw: knit };
+  const hasThrow = drape.children.some(part => part.name.startsWith("Throw"));
   const layers = new Set();
   drape.traverse(part => {
     if (!part.isMesh) return;
@@ -376,7 +377,7 @@ function fitSimulatedBedding(T, cover, deck, drape, cotton, lining, knit, relief
         return;
       }
       // The baked cloth visibility includes the folded throw on the duvet.
-      const useBakedContact = withThrow || layer !== "Duvet";
+      const useBakedContact = !hasThrow || withThrow || layer !== "Duvet";
       part.material = useBakedContact && part.geometry.hasAttribute("_cloth_ao")
         ? clothWithContactLighting(finishes[layer], part.geometry) : finishes[layer].clone();
       applyCottonRelief(T, part.material, relief, layer);
@@ -384,7 +385,7 @@ function fitSimulatedBedding(T, cover, deck, drape, cotton, lining, knit, relief
       part.castShadow = part.receiveShadow = true;
     }
   });
-  if (layers.size !== 3) return false;
+  if (!layers.has("Duvet") || !layers.has("Turnback") || (withThrow && !layers.has("Throw"))) return false;
 
   // The asset's origin is the centre of the *mattress top*. The editor's bed
   // footprint includes the upholstered frame and would shift the hanging hem.
@@ -422,11 +423,14 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
   const palette={master:[0xf5eee2,0xfff9ed],guest:[0xebded3,0xfaf4eb],
     flex:[0xd9dfd0,0xf3f3e8],child:[0xd9e5d3,0xfcf7eb]};
   const usesDrapedBedding = roomId => ["master", "guest", "flex", "child"].includes(roomId);
+  const loadDrape = file => new GLTFLoader().loadAsync(new URL("./assets/models/" + file, import.meta.url).href)
+    .then(gltf => gltf.scene).catch(() => null);
+  const hasSingleBed = beds.some(cover => saved.get(cover.userData.v2_item_id)?.roomId === "child");
   const beddingAssets = beds.some(cover => usesDrapedBedding(saved.get(cover.userData.v2_item_id)?.roomId))
     ? await Promise.all([
         bedroomTextileMaps(T, "jersey-bed-cotton"), bedroomTextileMaps(T, "oatmeal-chevron-knit"),
-        loadLumbarCushion(), new GLTFLoader().loadAsync(new URL("./assets/models/master-bed-drape.glb", import.meta.url).href)
-          .then(gltf => gltf.scene).catch(() => null), loadCottonRelief(T)
+        loadLumbarCushion(), loadDrape("master-bed-drape.glb"), loadCottonRelief(T),
+        hasSingleBed ? loadDrape("single-bed-drape.glb") : null
       ])
     : null;
   for (const cover of beds) {
@@ -448,10 +452,10 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
     let lumbarMaterial, lumbarAsset, cottonRelief;
     const draped = usesDrapedBedding(item.roomId);
     if (draped) {
-      const [[cottonMap, cottonNormal], [knitMap, knitNormal], asset, template, relief] = beddingAssets;
-      const drape = template?.clone(true);
+      const [[cottonMap, cottonNormal], [knitMap, knitNormal], asset, template, relief, single] = beddingAssets;
+      const drape = (item.roomId === "child" ? single : template)?.clone(true);
       cottonRelief = relief;
-      lumbarAsset = item.roomId === "child" ? null : asset;
+      lumbarAsset = asset;
       cloth.map = turned.map = cottonMap;
       if (cottonNormal) cloth.normalMap = turned.normalMap = cottonNormal;
       cloth.color.setHex(master ? (cottonMap ? 0xfaf4ec : 0xe1ddd4) : body);
@@ -480,7 +484,8 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
         lumbarMaterial.color.setHex(lumbarMap ? 0xe0d9d2 : 0xaaa399);
       }
       if (!fitSimulatedBedding(T, cover, deck, drape, cloth, turned, throwFabric, relief, master || item.roomId === "flex")) {
-        dressMasterBed(T,cover,deck,cloth,turned,throwFabric);
+        if (item.roomId === "child") dressCover(T,cover,deck,item,cloth,turned,index);
+        else dressMasterBed(T,cover,deck,cloth,turned,throwFabric);
       }
     } else {
       dressCover(T,cover,deck,item,cloth,turned,index);
@@ -494,8 +499,17 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
       part.geometry.computeBoundingBox();
       const size=part.geometry.boundingBox.getSize(new T.Vector3());
       const supporting = localBounds(T, mattress, part).max.y + (sleeping ? -.001 : .013);
-      if (lumbarAsset && !sleeping) fitLumbarCushion(T,part,lumbarAsset,size,supporting);
-      else {
+      if (lumbarAsset && !sleeping) {
+        fitLumbarCushion(T,part,lumbarAsset,size,supporting);
+        if (item.roomId === "child") {
+          part.material = part.material.clone();
+          part.material.name = "儿童房 · 灰绿针织靠枕";
+          // The source yarn is dyed taupe. Use the pale cotton base with
+          // the cushion's knitted relief so sage stays light in shade.
+          part.material.map = cloth.map;
+          part.material.color.setHex(0xd0d8c1);
+        }
+      } else {
         const fabric = sleeping ? (draped ? turned.clone() : turned) : (lumbarMaterial || part.material);
         if (draped && sleeping) applyCottonRelief(T, fabric, cottonRelief, n%2 ? "rightCase" : "leftCase");
         pillow(T,part,size,supporting,index+1.17*n++,sleeping,fabric,draped);

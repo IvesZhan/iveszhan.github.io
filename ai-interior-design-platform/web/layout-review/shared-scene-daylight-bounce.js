@@ -1,4 +1,4 @@
-// Incoming skylight through a glazed corner also lights the rest of the room
+// Incoming light through an opening also lights the rest of the room
 // after striking the plaster, ceiling and floor. Integrate that first diffuse
 // bounce in scene metres. The walk samples the result at any camera position.
 import { containsPoint } from "./scene.js";
@@ -58,7 +58,7 @@ function coversSurface(item, x, y, z) {
   return Math.abs(c * dx - s * dz) < item.widthM / 2 + 0.03 && Math.abs(s * dx + c * dz) < item.depthM / 2 + 0.03;
 }
 
-export function buildCornerRoomBounce(scene, room, windows) {
+export function buildRoomBounce(scene, room, windows, ceilingLight) {
   const apertures = scene.openings.filter((opening) => opening.roomIds.includes(room.id));
   const furniture = scene.items.filter((item) => item.roomId === room.id);
   const wallHeights = apertures.map((o) => scene.walls.find((w) => w.id === o.wallId)?.heightM || 0);
@@ -66,6 +66,7 @@ export function buildCornerRoomBounce(scene, room, windows) {
   if (!height || !windows.length) return null;
   const samples = buildSkySamples(windows);
   const patches = [];
+  const lampColor = ceilingLight?.color.toArray();
   function add(x, y, z, nx, ny, nz, area, albedo) {
     if (furniture.some((item) => coversSurface(item, x + nx * 0.09, y + ny * 0.04, z + nz * 0.09))) return;
     let incident = 0;
@@ -78,8 +79,20 @@ export function buildCornerRoomBounce(scene, room, windows) {
       incident +=
         (pane.radiance * pane.area * projection) / Math.max(distance2 * distance2, (pane.area / Math.PI) ** 2);
     }
-    if (incident <= 0.001) return;
-    patches.push({ x, y, z, nx, ny, nz, area, radiance: albedo.map((a) => (a * incident) / Math.PI) });
+    // The downward diffuser lights the walls and floor first. Only that
+    // reflected light belongs in the field; the live area light supplies direct light.
+    let lampIncident = 0;
+    if (ceilingLight) {
+      const dx = ceilingLight.position.x - x, dy = ceilingLight.position.y - y, dz = ceilingLight.position.z - z;
+      const d2 = dx*dx + dy*dy + dz*dz;
+      const projected = Math.max(0, nx*dx + ny*dy + nz*dz) * Math.max(0, dy);
+      const surface = ceilingLight.width * ceilingLight.height;
+      lampIncident = ceilingLight.intensity * surface * projected / Math.max(d2*d2, (surface/Math.PI)**2);
+    }
+    if (incident + lampIncident <= .001) return;
+    const radiance = albedo.map((a, c) => a / Math.PI * (incident * skyTint[c] +
+      (lampColor ? lampIncident * lampColor[c] : 0)));
+    patches.push({ x, y, z, nx, ny, nz, area, radiance });
   }
 
   const polygon = room.polygon;
@@ -156,7 +169,7 @@ export function buildCornerRoomBounce(scene, room, windows) {
       const facing = Math.max(0, -(dx * patch.nx + dy * patch.ny + dz * patch.nz) / distance);
       const omega = (patch.area * facing) / (distance2 + patch.area / Math.PI);
       for (let c = 0; c < 3; c++) {
-        const weight = omega * patch.radiance[c] * skyTint[c];
+        const weight = omega * patch.radiance[c];
         result[c] += 0.25 * weight;
         result[c + 3] += (0.5 * weight * dx) / distance;
         result[c + 6] += (0.5 * weight * dy) / distance;

@@ -3,10 +3,10 @@ import { GLTFLoader } from "./vendor/addons/loaders/GLTFLoader.js";
 import { getLayoutBounds, loadLayoutScene } from "./scene.js";
 import { createWalkNavigation } from "./walk-navigation.js?v=bath-walk";
 import { planWalkRoute } from "./walk-route.js";
-import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=jindi-child-kitchen";
+import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=single-cotton";
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
-import { addLivingDetails } from "./shared-scene-living-details.js?v=study-oak";
+import { addLivingDetails } from "./shared-scene-living-details.js?v=single-cotton";
 import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=wall-shower";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
 

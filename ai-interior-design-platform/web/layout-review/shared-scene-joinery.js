@@ -77,7 +77,7 @@ export async function finishJoinery(THREE, model, wovenFabric) {
     } else if (old === '儿童房淡杏木' || name === '厨房 · 靠墙放置的浅木砧板') {
       mesh.material = wood;
       mapBoard(THREE, mesh, 1.8, true);
-    } else if (name === '儿童房 · 灰蓝靠垫') {
+    } else if (name === '儿童房 · 灰蓝靠垫' && old === '儿童房烟蓝亚麻') {
       mesh.material = chairCloth;
     } else if (name.startsWith('儿童房 · 书椅') && old === '儿童房浅灰绿棉被') {
       mesh.material = chairCloth;

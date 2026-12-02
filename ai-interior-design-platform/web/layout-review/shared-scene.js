@@ -12,7 +12,7 @@ const caption = element("caption");
 const angles = element("angle-controls");
 const guideButton = element("guide");
 const fullscreen = element("fullscreen");
-const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json", location.href);
+const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json?v=single-cotton", location.href);
 const assetUrl = name => new URL(name, manifestUrl).href;
 
 let mode = "preview";
@@ -35,7 +35,7 @@ const designReferences = [
   { id: "master", angle: "床头与弧形落地窗", walkView: "room-master" },
   { id: "guest", angle: "床头与窗边" },
   { id: "flex", angle: "床头与窗边" },
-  { id: "child", angle: "卧室过道门与洗晒区移门" },
+  { id: "child", angle: "卧室过道门与洗晒区移门", walkView: "child-from-hall" },
   { id: "child-study", roomId: "child", thumbnailLabel: "儿童房书桌", angle: "床、书桌与衣柜", walkView: "child" },
   { id: "hall", angle: "过道与公卫入口" },
   { id: "laundry", angle: "落地窗、洗衣机与晾衣架", walkView: "laundry" },
@@ -139,7 +139,7 @@ async function loadWalk() {
 }
 
 async function mountWalk() {
-  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=study-oak");
+  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=single-cotton");
   walkStatus.textContent = "正在载入 3D 场景…";
   for (const button of document.querySelectorAll("[data-move]")) button.disabled = true;
   const [layout, irradiance] = await Promise.all([
@@ -274,7 +274,8 @@ async function start() {
   selectArea(areas.find(area => area.id === viewId || area.walkView === viewId) ??
     areas.find(area => area.id === room?.id) ?? areas[0]);
   if (new URLSearchParams(location.search).get("mode") === "walk") {
-    requestedView = room?.angles.find(matchesView)?.walkView ?? viewId ?? undefined;
+    const area = areas.find(area => area.id === viewId);
+    requestedView = area?.walkView ?? room?.angles.find(matchesView)?.walkView ?? viewId ?? undefined;
     await showMode("walk");
   }
 }
