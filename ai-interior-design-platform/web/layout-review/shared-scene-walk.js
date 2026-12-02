@@ -7,7 +7,7 @@ import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=chil
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
 import { addLivingDetails } from "./shared-scene-living-details.js?v=child-light";
-import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=privacy-glass";
+import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=wall-shower";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
 
 const directionKeys = new Map([

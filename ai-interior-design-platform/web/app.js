@@ -5970,7 +5970,7 @@ function syncRealtimeSchemePreview() {
     frame.className = "whole-home-presentation";
     frame.title = "金地大成乐府全屋效果图与 3D 漫游";
     frame.allowFullscreen = true;
-    frame.src = "./layout-review/shared-scene.html?v=jindi-auto-tour";
+    frame.src = "./layout-review/shared-scene.html?v=jindi-bath-overviews";
     realtimePreviewImage.append(frame);
     return;
   }

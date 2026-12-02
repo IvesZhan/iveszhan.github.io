@@ -39,8 +39,8 @@ const designReferences = [
   { id: "child-study", roomId: "child", thumbnailLabel: "儿童房书桌", angle: "床、书桌与衣柜", walkView: "child" },
   { id: "hall", angle: "过道与公卫入口" },
   { id: "laundry", angle: "落地窗、洗衣机与晾衣架", walkView: "laundry" },
-  { id: "master-bath", angle: "磨砂移门半开 · 干湿区" },
-  { id: "public-bath", angle: "磨砂移门半开 · 干湿区" },
+  { id: "master-bath", angle: "入口广角 · 干湿区", revision: "bath-overviews" },
+  { id: "public-bath", angle: "入口广角 · 干湿区", revision: "bath-overviews" },
 ];
 
 async function readJson(url) {
@@ -59,11 +59,11 @@ function setWalkStatus(text) {
   walkStatus.textContent = [walkRoom, text || guideStatus || hint].filter(Boolean).join(" · ");
 }
 
-function selectArea({ id, roomId, label, angle, walkView }) {
+function selectArea({ id, roomId, label, angle, walkView, revision = designRevision }) {
   requestedView = walkView ?? `room-${roomId}`;
   const description = `${label} · ${angle}`;
   image.alt = `${description}设计参考图`;
-  image.src = assetUrl(`design-references/${id}.webp?v=${designRevision}`);
+  image.src = assetUrl(`design-references/${id}.webp?v=${revision}`);
   image.hidden = false;
   caption.textContent = `${description} · 设计参考`;
   caption.hidden = false;
@@ -139,7 +139,7 @@ async function loadWalk() {
 }
 
 async function mountWalk() {
-  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=auto-tour");
+  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=wall-shower");
   walkStatus.textContent = "正在载入 3D 场景…";
   for (const button of document.querySelectorAll("[data-move]")) button.disabled = true;
   const [layout, irradiance] = await Promise.all([
@@ -239,7 +239,7 @@ async function start() {
     button.type = "button";
     button.dataset.area = area.id;
     thumbnail.alt = "";
-    thumbnail.src = assetUrl(`design-references/${area.id}-thumb.webp?v=${designRevision}`);
+    thumbnail.src = assetUrl(`design-references/${area.id}-thumb.webp?v=${area.revision ?? designRevision}`);
     button.append(thumbnail, area.thumbnailLabel ?? area.label);
     button.addEventListener("click", () => selectArea(area));
     angles.append(button);
