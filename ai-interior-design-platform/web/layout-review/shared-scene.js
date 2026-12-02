@@ -23,15 +23,20 @@ let nextWaypoint = 0;
 let walkRoom;
 let requestedView;
 const walkViews = new Map();
+const designRevision = "jindi-layout-audit";
 const designReferences = [
   { id: "living", angle: "客厅望向餐厅", walkView: "living-to-dining" },
+  { id: "sofa", roomId: "living", thumbnailLabel: "沙发与洗晒区", angle: "背墙与窗边通道", walkView: "detail-sofa" },
   { id: "dining", angle: "餐厅望向客厅与江景", walkView: "dining" },
   { id: "kitchen", angle: "橱柜与操作台" },
   { id: "entry", angle: "入户与收纳" },
-  { id: "master", angle: "床头与窗边" },
+  { id: "master", angle: "床头与弧形落地窗", walkView: "room-master" },
   { id: "guest", angle: "床头与窗边" },
   { id: "flex", angle: "床头与窗边" },
-  { id: "child", angle: "床与书桌" },
+  { id: "child", angle: "卧室过道门与洗晒区移门" },
+  { id: "child-study", roomId: "child", thumbnailLabel: "儿童房书桌", angle: "床、书桌与衣柜", walkView: "child" },
+  { id: "hall", angle: "过道与公卫入口" },
+  { id: "laundry", angle: "落地窗、洗衣机与晾衣架", walkView: "laundry" },
   { id: "master-bath", angle: "淋浴区与台盆" },
   { id: "public-bath", angle: "淋浴区与台盆" },
 ];
@@ -52,11 +57,11 @@ function setWalkStatus(text) {
   walkStatus.textContent = [walkRoom, text || hint].filter(Boolean).join(" · ");
 }
 
-function selectArea({ id, label, angle, walkView }) {
-  requestedView = walkView ?? `room-${id}`;
+function selectArea({ id, roomId, label, angle, walkView }) {
+  requestedView = walkView ?? `room-${roomId}`;
   const description = `${label} · ${angle}`;
   image.alt = `${description}设计参考图`;
-  image.src = assetUrl(`design-references/${id}.webp`);
+  image.src = assetUrl(`design-references/${id}.webp?v=${designRevision}`);
   image.hidden = false;
   caption.textContent = `${description} · 设计参考`;
   caption.hidden = false;
@@ -246,18 +251,18 @@ function setupFullscreen() {
 async function start() {
   bundle = await readJson(manifestUrl);
   if (bundle.schema !== "shared-interior-scene/v1" || !bundle.previews?.length) throw new Error("方案预览暂时不可用");
-  const areas = designReferences.map(reference => ({
-    ...reference,
-    label: bundle.previews.find(room => room.id === reference.id).label,
-  }));
+  const areas = designReferences.map(reference => {
+    const roomId = reference.roomId ?? reference.id;
+    return { ...reference, roomId, label: bundle.previews.find(room => room.id === roomId).label };
+  });
   for (const area of areas) {
     const button = document.createElement("button");
     const thumbnail = document.createElement("img");
     button.type = "button";
     button.dataset.area = area.id;
     thumbnail.alt = "";
-    thumbnail.src = assetUrl(`design-references/${area.id}-thumb.webp`);
-    button.append(thumbnail, area.label);
+    thumbnail.src = assetUrl(`design-references/${area.id}-thumb.webp?v=${designRevision}`);
+    button.append(thumbnail, area.thumbnailLabel ?? area.label);
     button.addEventListener("click", () => selectArea(area));
     angles.append(button);
   }
@@ -288,7 +293,8 @@ async function start() {
   const matchesView = angle => viewId && (angle.id === viewId || angle.walkView === viewId);
   const room = bundle.previews.find(item => item.id === viewId?.replace(/^room-/, "") ||
     item.angles.some(matchesView));
-  selectArea(areas.find(area => area.id === room?.id) ?? areas[0]);
+  selectArea(areas.find(area => area.id === viewId || area.walkView === viewId) ??
+    areas.find(area => area.id === room?.id) ?? areas[0]);
   if (new URLSearchParams(location.search).get("mode") === "walk") {
     requestedView = room?.angles.find(matchesView)?.walkView ?? viewId ?? undefined;
     await showMode("walk");
