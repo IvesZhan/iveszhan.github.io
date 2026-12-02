@@ -242,7 +242,7 @@ function roomFixtures(model, scene, relitRooms) {
       });
     }
     const side = radius * Math.sqrt(Math.PI);
-    const light = new THREE.RectAreaLight(0xfff1de, wet ? 46 : 32, side, side);
+    const light = new THREE.RectAreaLight(0xfff1de, wet ? 46 : room.id === "child" ? 22 : 32, side, side);
     light.position.copy(center);
     light.position.y -= 0.02;
     light.rotation.x = -Math.PI / 2;
@@ -371,13 +371,14 @@ function attachLinearEmitters(model, lights) {
   return fixtures;
 }
 
-function wallIrradianceField(model, input) {
+function wallIrradianceField(model, input, liveRooms) {
   if (input?.encoding !== "rgb16f-linear-base64" || !Number.isInteger(input.size) ||
       input.size < 256 || input.size > 1024 || typeof input.pixels !== "string" ||
       !Array.isArray(input.receivers) || !input.receivers.length || input.receivers.length > 384 ||
       input.pixels.length !== 8 * input.size * input.size) return null;
   const byObject = new Map();
   for (const patch of input.receivers) {
+    if (liveRooms.has(patch?.roomId)) continue;
     if (typeof patch?.object !== "string" || ![patch.origin, patch.normal, patch.across, patch.vertical].every(validVector) ||
         !Array.isArray(patch.rect) || patch.rect.length !== 4 ||
         !patch.rect.every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) return null;
@@ -503,7 +504,7 @@ function applyWallShader(shader, texture) {
         // These charts predate the installed lanterns. Keep their recesses and
         // gradients but let live fixtures reach the plaster and tile.
         float bakedWeight = smoothstep(0.82, 0.995, vSharedWallAtlas.z) *
-          (1.0 - 0.82 * sharedRelit + 0.14 * sharedNorthBedroom);
+          (1.0 - 0.82 * sharedRelit + 0.14 * sharedDaylightBedroom);
         // These charts predate the headboard, prints and bedside dressing.
         // Retain their architectural bounce; let current geometry cast live
         // sun shadows on the lit side of the bedroom wall and reveals.
@@ -544,10 +545,25 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
 
   const cream = model.userData.livingDetails === "jindi-v2-cream";
   const relitRooms = new Set(cream ? ["guest", "flex", "public-bath", "master-bath"] : []);
+  const liveRooms = new Set();
+  if (cream && scene.openings.some(opening => opening.id === "child-laundry-door")) {
+    // The new lintel and wall piers share the same paint and plane. The former
+    // separate Cycles charts left a vertical edge between otherwise flush faces.
+    liveRooms.add("child");
+    relitRooms.add("child");
+  }
   const lamps = cream ? roomFixtures(model, scene, relitRooms) : null;
-  const field = lightingField(scene, probes, openRoomIds, relitRooms, cream);
+  const roomProbes = probes.map(probe => {
+    if (!liveRooms.has(probe.roomId)) return probe;
+    // Preserve measured directional contrast while removing the cast from the old yellow interiors.
+    return { ...probe, coefficients: probe.coefficients.map(([r, g, b]) => {
+      const level = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      return [r, g, b].map(channel => THREE.MathUtils.lerp(channel, level, 0.73));
+    }) };
+  });
+  const field = lightingField(scene, roomProbes, openRoomIds, relitRooms, cream);
   const sky = field.sky;
-  const wallField = wallIrradianceField(model, input.wallIrradiance);
+  const wallField = wallIrradianceField(model, input.wallIrradiance, liveRooms);
   const materials = new Map();
   const scoped = Array.isArray(input.roomEmitters) && input.roomEmitters.length > 0;
   model.traverse((object) => {
@@ -593,13 +609,13 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
               bool sharedCornerRoom = ${field.hasCornerBounce
                 ? "mod(floor(255.0 * sharedLightingZone + 0.5), 2.0) > 0.5" : "false"};
               float sharedRelit = step(0.25, sharedLightingZone);
-              float sharedNorthBedroom = sharedRelit * (1.0 - step(0.75, sharedLightingZone));
+              float sharedDaylightBedroom = sharedRelit * (1.0 - step(0.75, sharedLightingZone));
               // The old Cycles field contains no bounce from these new opal
               // fixtures. Use a diffuse room fill in addition to the local
               // directional aperture term, including on the window wall.
               float sharedCeilingBounce = mix(1.0, 1.32, clamp(vSharedProbePosition.y / 2.8, 0., 1.));
               vec3 sharedRoomBounce = sharedRelit * sharedCeilingBounce * vec3(1.42, 1.35, 1.24);
-              if (sharedNorthBedroom > 0.0) {
+              if (sharedDaylightBedroom > 0.0) {
                 // The window subtends less sky deeper in the bedroom. Leave a
                 // low diffuse floor there so the finite ceiling emitter can
                 // shape the pillows and the window can model the duvet folds.
@@ -632,7 +648,8 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
     lamps?.dispose();
     return null;
   }
-  const fixtures = attachLinearEmitters(model, scoped ? input.roomEmitters : input.linearEmitters);
+  const fixtures = attachLinearEmitters(model, scoped
+    ? input.roomEmitters.filter(light => !liveRooms.has(light?.roomId)) : input.linearEmitters);
   return {
     dispose() {
       if (fixtures) fixtures.removeFromParent();

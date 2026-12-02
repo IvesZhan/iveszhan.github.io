@@ -43,10 +43,18 @@ export function prepareSharedBathrooms(scene) {
 export function addSharedBathroomDoors(T, model, bathrooms) {
   if (!bathrooms) return new Map();
   const toiletParts = [];
+  const privacyGlass = new T.MeshStandardMaterial({ name: "双卫外窗 · 漫射磨砂玻璃",
+    color: 0xdbe1e4, emissive: 0xdfe7ed, emissiveIntensity: 0.57, roughness: 0.83, side: T.DoubleSide });
+  privacyGlass.userData.transmitsDaylight = true;
   model.traverse(node => {
     const id = node.userData.v2_item_id ?? node.userData.decor_parent_v2_item_id;
     if (showerIds.has(id)) node.visible = false;
     if (id === publicToiletId) toiletParts.push(node);
+    const name = node.userData.name || node.name;
+    if (node.material?.name === "Clear glass" &&
+        (node.userData.shared_scene_window_ids === "public-bath-north-window" || name === "Window pane.006")) {
+      node.material = privacyGlass;
+    }
   });
 
   const { previousToilet, toilet, doors } = bathrooms;

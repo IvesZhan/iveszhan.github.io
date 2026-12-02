@@ -2,11 +2,12 @@ import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/addons/loaders/GLTFLoader.js";
 import { getLayoutBounds, loadLayoutScene } from "./scene.js";
 import { createWalkNavigation } from "./walk-navigation.js?v=bath-walk";
-import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js";
+import { planWalkRoute } from "./walk-route.js";
+import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=child-light";
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
-import { addLivingDetails } from "./shared-scene-living-details.js?v=bath-walk";
-import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js";
+import { addLivingDetails } from "./shared-scene-living-details.js?v=child-light";
+import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=privacy-glass";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
 
 const directionKeys = new Map([
@@ -138,7 +139,7 @@ function lightModel(world, model, renderer, scene, indirect) {
     if (!node.isMesh) return;
     node.receiveShadow = true;
     node.castShadow = [].concat(node.material).some((material) =>
-      !material.transparent && !material.isMeshBasicMaterial);
+      !material.transparent && !material.isMeshBasicMaterial && !material.userData.transmitsDaylight);
   });
   const sun = suns[0];
   if (!sun) return;
@@ -356,6 +357,16 @@ export async function mountSharedSceneWalk(container, {
     return readPose();
   }
 
+  function advanceTour(delta, heading, tilt) {
+    if (disposed) return readPose();
+    if (delta[0] || delta[1]) position = navigation.move(position, delta);
+    yaw = heading;
+    pitch = THREE.MathUtils.clamp(tilt, -1.27, 1.27);
+    reportRoom();
+    draw();
+    return readPose();
+  }
+
   function turn(horizontal, upward) {
     if (disposed || !Number.isFinite(horizontal) || !Number.isFinite(upward)) return;
     yaw += horizontal;
@@ -528,6 +539,9 @@ export async function mountSharedSceneWalk(container, {
 
   return {
     move, turn, lookAt, setViewpoint, readPose, setInput, clearInput, renderViewImage,
+    advanceTour,
+    planRoute: (from, to) => planWalkRoute(scene, navigation, from, to),
+    openTourDoor: id => navigation.doorLeaf(id)?.open || setDoorOpen(id, true),
     dispose() {
       if (disposed) return;
       disposed = true;

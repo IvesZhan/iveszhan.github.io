@@ -1,3 +1,5 @@
+import { runSharedSceneTour } from "./shared-scene-tour.js";
+
 const element = id => document.getElementById(id);
 const viewer = document.querySelector(".viewer");
 const walkStage = element("walk-stage");
@@ -19,7 +21,7 @@ let walker;
 let loadingWalk;
 let overview;
 let guide;
-let nextWaypoint = 0;
+let guideStatus;
 let walkRoom;
 let requestedView;
 const walkViews = new Map();
@@ -54,7 +56,7 @@ function announce(text = "") {
 
 function setWalkStatus(text) {
   const hint = bundle.doors?.length ? "WASD 或方向键移动，拖动转向，点门扇开关门" : "WASD 或方向键移动，拖动转向";
-  walkStatus.textContent = [walkRoom, text || hint].filter(Boolean).join(" · ");
+  walkStatus.textContent = [walkRoom, text || guideStatus || hint].filter(Boolean).join(" · ");
 }
 
 function selectArea({ id, roomId, label, angle, walkView }) {
@@ -109,7 +111,7 @@ async function showMode(next) {
     await loadWalk();
   } else if (requestedView) {
     const pose = walkViews.get(requestedView);
-    if (pose && walker.setViewpoint(pose)) nextWaypoint = 0;
+    if (pose) walker.setViewpoint(pose);
     requestedView = undefined;
   }
 }
@@ -122,7 +124,7 @@ async function loadWalk() {
     const instance = await pending;
     walker = instance;
     if (mode === "walk") walkStage.querySelector("canvas")?.focus({ preventScroll: true });
-    guideButton.hidden = !route().length;
+    guideButton.hidden = false;
     for (const button of document.querySelectorAll("[data-move]")) button.disabled = false;
   } catch (error) {
     if (mode === "walk") {
@@ -137,7 +139,7 @@ async function loadWalk() {
 }
 
 async function mountWalk() {
-  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=bath-walk");
+  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=auto-tour");
   walkStatus.textContent = "正在载入 3D 场景…";
   for (const button of document.querySelectorAll("[data-move]")) button.disabled = true;
   const [layout, irradiance] = await Promise.all([
@@ -171,55 +173,31 @@ async function mountWalk() {
   return instance;
 }
 
-const route = () => bundle.walkPresentation?.route ?? bundle.route ?? [];
-
 async function guideTour() {
   if (!walker) return loadWalk();
   if (guide) {
     guide.abort();
     return;
   }
-  if (nextWaypoint === 0 && !walker.setViewpoint(bundle.walkStart || bundle.views[0])) {
-    setWalkStatus("当前门扇挡住了路线起点");
-    return;
-  }
   const controller = new AbortController();
   guide = controller;
+  walker.clearInput();
   guideButton.textContent = "停止参观";
+  walkStage.querySelector("canvas")?.focus({ preventScroll: true });
+  let result;
   try {
-    const points = route();
-    for (; nextWaypoint < points.length && !controller.signal.aborted; nextWaypoint++) {
-      const point = points[nextWaypoint];
-      const height = walker.readPose().position[1];
-      let now = performance.now();
-      let stoppedFor = 0;
-      let facingWaypoint = false;
-      for (;;) {
-        const previousTime = now;
-        now = await new Promise(requestAnimationFrame);
-        if (controller.signal.aborted) return;
-        const [x, , z] = walker.readPose().position;
-        const distance = Math.hypot(point[0] - x, point[1] - z);
-        if (distance < 0.004) break;
-        if (!facingWaypoint) {
-          walker.lookAt([point[0], height, point[1]]);
-          facingWaypoint = true;
-        }
-        const frameTime = Math.min(now - previousTime, 50);
-        const step = Math.min(distance, frameTime * 0.00135);
-        const [afterX, , afterZ] = walker.move([(point[0] - x) * step / distance, (point[1] - z) * step / distance]).position;
-        stoppedFor = Math.hypot(afterX - x, afterZ - z) < step / 3 ? stoppedFor + frameTime : 0;
-        if (stoppedFor > 350) {
-          setWalkStatus("前方受阻，可开门或手动调整路线");
-          return;
-        }
-      }
-    }
-    nextWaypoint = 0;
-    setWalkStatus("路线已走完");
+    result = await runSharedSceneTour(walker, walkViews, controller.signal, text => {
+      guideStatus = text;
+      setWalkStatus();
+    });
   } finally {
     guide = undefined;
+    guideStatus = undefined;
     guideButton.textContent = "沿路线参观";
+    setWalkStatus(result);
+    if (mode === "walk" && document.activeElement === guideButton) {
+      walkStage.querySelector("canvas")?.focus({ preventScroll: true });
+    }
   }
 }
 

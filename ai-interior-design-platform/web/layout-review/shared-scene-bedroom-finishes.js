@@ -147,6 +147,13 @@ function ceilingLantern(THREE, ceiling, roomName, linen, brass, opal) {
     fixture.add(mesh);
     return mesh;
   };
+  if (roomName === "儿童房") {
+    const housing = new THREE.MeshStandardMaterial({ color: 0xf5eee2, roughness: 0.68 });
+    turn([[0.182, -0.084], [0.219, -0.082], [0.228, -0.077], [0.235, -0.064],
+      [0.238, -0.042], [0.237, -0.025], [0.230, -0.011], [0.218, -0.001], [0.18, -0.001]], housing);
+    turn([[0, -0.086], [0.120, -0.086], [0.175, -0.085], [0.185, -0.084], [0.188, -0.081]], opal);
+    return fixture;
+  }
   turn([[0.003,-drop],[0.014,-drop],[0.014,-0.023],[0.065,-0.021],[0.068,-0.014],[0.066,-0.002],[0.001,-0.002]],brass);
   const cover = turn([[radius*0.75,-drop-height+0.002],[radius*0.88,-drop-height*0.89],
     [radius*0.98,-drop-height*0.7],[radius,-drop-height*0.51],[radius*0.97,-drop-height*0.29],
