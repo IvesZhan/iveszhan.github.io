@@ -539,6 +539,9 @@ const roomScopedLights = THREE.ShaderChunk.lights_fragment_begin.replace(
     float sharedSourceRoom = getSharedProbeRoom(sharedAreaWorld.xz);
     float sharedReceiverRoom = getSharedProbeRoom(vSharedProbePosition.xz);
     if (sharedSourceRoom > 0.0 && abs(sharedSourceRoom - sharedReceiverRoom) < 0.001) {
+      #ifdef FLOOR_SOURCE_VISIBILITY
+        if (distance(sharedAreaWorld, floorLampCenter) < 0.01) rectAreaLight.color *= floorVisibility.y;
+      #endif
       $1
     }
   }`,
@@ -582,6 +585,8 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
   });
   const field = lightingField(scene, roomProbes, openRoomIds, relitRooms, cream, lamps?.lights);
   const sky = field.sky;
+  const borrowedAperture = sky.find(pane => pane.borrowed);
+  const ceilingLight = lamps?.lights.get(borrowedAperture?.roomId);
   // The current kitchen runs and hood replaced the cupboards in the bake.
   // Filter by the receiving face's room, including legacy walls with no wall ID.
   const liveWallRooms = new Set(liveRooms);
@@ -596,10 +601,11 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
       const previous = material.onBeforeCompile;
       const cacheKey = material.customProgramCacheKey();
       const hasWallMap = wallField?.materials.has(material);
+      const sourceVisibility = Boolean(material.userData.floorOcclusion && ceilingLight);
       const offset = material.userData.probeSampleOffset;
       const previousCache = material.customProgramCacheKey;
       materials.set(material, { previous, previousCache });
-      material.customProgramCacheKey = () => `${cacheKey}:shared-irradiance-v2:${Number(Boolean(hasWallMap))}:${Number(scoped)}:${Boolean(offset)}:${sky.length}:${field.hasRoomBounce}`;
+      material.customProgramCacheKey = () => `${cacheKey}:shared-irradiance-v2:${Number(Boolean(hasWallMap))}:${Number(scoped)}:${Boolean(offset)}:${sky.length}:${field.hasRoomBounce}:${sourceVisibility}`;
       material.onBeforeCompile = (shader, renderer) => {
         previous.call(material, shader, renderer);
         shader.uniforms.sharedProbeField = { value: field.texture };
@@ -613,6 +619,11 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
           shader.fragmentShader = shader.fragmentShader.replace("#include <lights_physical_pars_fragment>",
             `#include <lights_physical_pars_fragment>\n#define SHARED_SKY_COUNT ${sky.length}\n${skyOpeningShader}`);
         }
+        if (sourceVisibility) {
+          shader.uniforms.floorLampCenter = { value: ceilingLight.position };
+          shader.fragmentShader = shader.fragmentShader.replace("#include <common>",
+            "#include <common>\n#define FLOOR_SOURCE_VISIBILITY\nuniform vec3 floorLampCenter;");
+        }
         if (offset) shader.uniforms.sharedProbeOffset = { value: new THREE.Vector2(...offset) };
         shader.vertexShader = shader.vertexShader
           .replace("#include <common>", `#include <common>\nvarying vec3 vSharedProbePosition;
@@ -622,6 +633,10 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", `#include <common>\n${lightingShader}\n${field.hasRoomBounce ? roomBounceShader : ""}`)
           .replace("#include <lights_fragment_begin>", `
+            #ifdef FLOOR_SOURCE_VISIBILITY
+              vec2 floorUV = (vPavingMeters - floorExtent.xy) / (floorExtent.zw - floorExtent.xy);
+              vec2 floorVisibility = 1.0 - texture2D(floorOcclusion, floorUV).gb;
+            #endif
             ${scoped ? roomScopedLights : "#include <lights_fragment_begin>"}
             #if defined(RE_IndirectDiffuse)
               float sharedApertureCoverage = 0.0;
@@ -660,6 +675,9 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
                 float bounceWeight = sharedCornerRoom ? 0.58 : 1.0;
                 sharedRoomBounce += bounceWeight * readRoomBounce(sharedSide, sharedNormal);
               }` : ""}
+              #ifdef FLOOR_SOURCE_VISIBILITY
+                sharedWindowFill *= floorVisibility.x;
+              #endif
               irradiance += getSharedProbeIrradiance(geometryNormal) + sharedWindowFill + sharedRoomBounce;
             #endif
           `);
@@ -678,6 +696,8 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
   const fixtures = attachLinearEmitters(model, scoped
     ? input.roomEmitters.filter(light => !liveRooms.has(light?.roomId)) : input.linearEmitters);
   return {
+    borrowedAperture,
+    ceilingLight,
     dispose() {
       if (fixtures) fixtures.removeFromParent();
       field.texture.dispose();

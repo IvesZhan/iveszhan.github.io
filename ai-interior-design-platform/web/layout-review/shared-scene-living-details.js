@@ -1,6 +1,6 @@
 import { finishJoinery } from "./shared-scene-joinery.js?v=single-cotton";
 import { fitCreamLivingRooms } from "./shared-scene-cream-fitout.js";
-import { applyBedroomFinishes } from "./shared-scene-bedroom-finishes.js?v=single-cotton";
+import { applyBedroomFinishes } from "./shared-scene-bedroom-finishes.js?v=study-contact";
 import { addWholeHomeFurnishings } from "./shared-scene-added-furnishings.js?v=study-oak";
 import { fitCityEnvironment } from "./shared-scene-city-environment.js";
 

@@ -225,6 +225,11 @@ export async function applyBedroomFinishes(THREE, model, layout) {
       world.fromBufferAttribute(xyz, i).applyMatrix4(floor.matrixWorld);
       uv[i * 2] = world.x / 2.08;
       uv[i * 2 + 1] = world.z / 2.08;
+      // Install the oak on top of the subfloor at the same finished
+      // elevation as the furniture feet and the adjacent tile800 floor.
+      world.y = 0;
+      floor.worldToLocal(world);
+      xyz.setXYZ(i, world.x, world.y, world.z);
     }
     // The saved sheets have downward winding. The double-sided original concealed
     // that until the finish was changed. Orient each face to the interior.
@@ -236,6 +241,8 @@ export async function applyBedroomFinishes(THREE, model, layout) {
         (uv[b] - uv[a]) * (uv[c + 1] - uv[a + 1]);
       if (upward < 0) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
     }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));

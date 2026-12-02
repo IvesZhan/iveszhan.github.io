@@ -3,10 +3,10 @@ import { GLTFLoader } from "./vendor/addons/loaders/GLTFLoader.js";
 import { getLayoutBounds, loadLayoutScene } from "./scene.js";
 import { createWalkNavigation } from "./walk-navigation.js?v=bath-walk";
 import { planWalkRoute } from "./walk-route.js";
-import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=single-cotton";
-import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
+import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=study-contact";
+import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js?v=study-contact";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
-import { addLivingDetails } from "./shared-scene-living-details.js?v=single-cotton";
+import { addLivingDetails } from "./shared-scene-living-details.js?v=study-contact";
 import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=wall-shower";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
 
@@ -239,11 +239,14 @@ export async function mountSharedSceneWalk(container, {
   world.add(model);
   for (const [id, visual] of visuals) visual.setOpen(navigation.doorLeaf(id).open);
   const cream = model.userData.livingDetails === "jindi-v2-cream";
+  const probe = walkPresentation?.specularProbe;
+  const roomSpecular = cream && probe ? prepareRoomSpecular(renderer, world, model, scene, navigation, probe.bounds) : null;
+  const indirect = attachSharedSceneIrradiance(model, scene, lightField, walkPresentation?.livingDetails?.openRoomIds);
   let floorOcclusion;
   if (cream) {
     const { minX, minZ, maxX, maxZ } = getLayoutBounds(scene);
     const floorBounds = [minX, minZ, maxX, maxZ];
-    floorOcclusion = bakeFloorOcclusion(renderer, model, floorBounds);
+    floorOcclusion = bakeFloorOcclusion(renderer, model, floorBounds, scene, indirect?.borrowedAperture, indirect?.ceilingLight);
     if (floorOcclusion) model.traverseVisible(({ material }) => {
       for (const entry of [].concat(material || [])) {
         const ground = entry.userData.floorOcclusion;
@@ -253,9 +256,6 @@ export async function mountSharedSceneWalk(container, {
       }
     });
   }
-  const probe = walkPresentation?.specularProbe;
-  const roomSpecular = cream && probe ? prepareRoomSpecular(renderer, world, model, scene, navigation, probe.bounds) : null;
-  const indirect = attachSharedSceneIrradiance(model, scene, lightField, walkPresentation?.livingDetails?.openRoomIds);
   lightModel(world, model, renderer, scene, indirect);
   const washer = cream && scene.items.find(item => item.id === "v2-laundry-washer");
   let laundrySpecular;
