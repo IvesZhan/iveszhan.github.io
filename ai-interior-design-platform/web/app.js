@@ -4208,9 +4208,38 @@ async function openRealtimeProject(projectId, versionId = null) {
   }
 }
 
+function alignJindiPreviewWestWall(layout) {
+  const upperWall = layout.walls.find(({ id }) => id === "wall_036");
+  const lowerWall = layout.walls.find(({ id }) => id === "wall_038");
+  const cornerWindow = layout.openings.find(({ id }) => id === "master-south-window");
+  if (!upperWall || !lowerWall || !cornerWindow?.curve) return layout;
+  const offset = upperWall.end[0] - lowerWall.start[0];
+  if (Math.abs(offset) < 0.001) return layout;
+
+  // Translate the connected glazing and the west wall together to keep the original corner radius.
+  const shift = ([x, z]) => [x + offset, z];
+  const movedPoints = new Set([lowerWall.start, lowerWall.end, ...cornerWindow.curve.points].map(point => point.join(",")));
+  const moveEndpoint = point => movedPoints.has(point.join(",")) ? shift(point) : point;
+  return {
+    ...layout,
+    rooms: layout.rooms.map(room => ({ ...room, polygon: room.polygon.map(moveEndpoint) })),
+    walls: layout.walls.map(wall => ({ ...wall, start: moveEndpoint(wall.start), end: moveEndpoint(wall.end) }))
+      .filter(({ start, end }) => start[0] !== end[0] || start[1] !== end[1]),
+    openings: layout.openings.map(opening => {
+      if (opening.wallId === lowerWall.id) return { ...opening, segment: opening.segment.map(shift) };
+      if (opening !== cornerWindow) return opening;
+      const { curve, segment } = opening;
+      return { ...opening, segment: segment.map(moveEndpoint), curve: { ...curve, center: shift(curve.center), points: curve.points.map(shift) } };
+    }),
+  };
+}
+
 function showRealtimeProject({ project, version, versions = [version] }) {
   const layout = loadLayoutScene(version.layout);
   const floorPlan = toFloorPlan(layout);
+  const complete = version.presentation === completePresentation;
+  const floorPlanForPreview = complete && project.id === benchmarkProjectId
+    ? toFloorPlan(alignJindiPreviewWestWall(layout)) : floorPlan;
   const style = stylePackages[version.styleId]?.label || "室内方案";
   const rooms = layout.rooms.filter((room) => !room.excludeFromRoutes)
     .map(({ id, name }) => ({ id, name, adjustable: false }));
@@ -4223,7 +4252,7 @@ function showRealtimeProject({ project, version, versions = [version] }) {
   }));
   const sample = {
     id: project.id, name: project.title, title: "3D 方案", status: `V${version.number} · 3D 方案`, style,
-    floorPlanImage: createFloorPlanImage(floorPlan, `${project.title}户型图`),
+    floorPlanImage: createFloorPlanImage(floorPlanForPreview, `${project.title}户型图`, { fitDrawing: complete }),
     phase: "review", delivery: "3D 布局预览", area: `约 ${area.toLocaleString("zh-CN", { maximumFractionDigits: 1 })} m²`, realtime: true,
     rooms, initialScenes: rooms, plannedScenes: rooms, versions: rtVersions,
     activeVersionId: version.id, adjustments: [],
@@ -5102,7 +5131,7 @@ function isDrawingCircleVisible(circle, bounds) {
   }, bounds);
 }
 
-function createFloorPlanImage(floorPlan, fileName) {
+function createFloorPlanImage(floorPlan, fileName, { fitDrawing = false } = {}) {
   const drawing = buildDrawingFromFloorPlan(floorPlan);
   if (!drawing?.bounds || drawing.stats.drawableCount === 0) {
     return createGeneratedSchemeImage({
@@ -5113,8 +5142,10 @@ function createFloorPlanImage(floorPlan, fileName) {
     });
   }
 
+  const inset = fitDrawing ? drawing.bounds : { offsetX: 0, offsetY: 0 };
+  const viewBox = [inset.offsetX, inset.offsetY, floorPreviewWidth - 2 * inset.offsetX, floorPreviewHeight - 2 * inset.offsetY];
   const parts = [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${floorPreviewWidth} ${floorPreviewHeight}" role="img">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox.join(" ")}" role="img">`,
     `<title>${escapeSvgText(fileName)} 2D 户型图</title>`,
     `<rect width="${floorPreviewWidth}" height="${floorPreviewHeight}" fill="#fbfbf6"/>`,
   ];
@@ -5923,6 +5954,7 @@ function renderScheme() {
     detailImage.hidden = true;
   } else renderPreviewVr(sample, activeVersion, room);
   const isCompletePresentation = activeVersion?.presentation === completePresentation;
+  previewFloorPlan.closest(".detail-layout").classList.toggle("is-complete", isCompletePresentation);
   document.querySelector("[data-complete-design-notes]").hidden = !isCompletePresentation;
   document.querySelector("[data-complete-layout-type]").hidden = !isCompletePresentation;
   detailRoomName.textContent = isCompletePresentation ? "完整方案" : realtime ? "整屋布局" : previewVrAvailable ? "全屋 VR" : (room?.name || "方案预览");
