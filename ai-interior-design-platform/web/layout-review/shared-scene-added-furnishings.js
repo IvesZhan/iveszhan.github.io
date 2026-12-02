@@ -1,3 +1,5 @@
+import { fitDiningPaperShade } from "./shared-scene-paper-shade.js";
+import { riverbankPrints } from "./shared-scene-riverbank-prints.js";
 import { fitMasterSeating } from "./shared-scene-master-seating.js";
 import { finishKitchen } from "./shared-scene-kitchen.js?v=jindi-child-kitchen";
 import { applyGroundContact } from "./shared-scene-floor-occlusion.js";
@@ -353,6 +355,57 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     for (let i=0;i<5;i++) panel(rack,cloth,(i-2)*(w-.17)/4,h-.003,0,.043,.006,d-.019,.002);
   }
 
+  const pendant = names.get("V2 Dining · Pleated floating paper pendant");
+  if (pendant) {
+    fitDiningPaperShade(T, pendant);
+    const collar = names.get("V2 Dining · Recessed bronze light rim");
+    if (collar) collar.material = new T.MeshStandardMaterial({color:0xd5c5ad,metalness:.24,roughness:.6});
+  }
+
+  const print = await riverbankPrints(T);
+  if (print) {
+    for (const [index, suffix] of ["", ".001"].entries()) {
+      const mat = names.get("儿童房 · 杏白卡纸" + suffix);
+      if (!mat) continue;
+      mat.geometry.computeBoundingBox();
+      const image = print(mat, index, .222, .288);
+      image.rotation.y = Math.PI / 2;
+      image.position.x = mat.geometry.boundingBox.max.x + .001;
+      for (const motif of ["小幅圆形插画", "小幅点状插画"]) {
+        const old = names.get("儿童房 · " + motif + suffix);
+        if (old) old.visible = false;
+      }
+    }
+    const mat = names.get("艺术纸");
+    const motif = names.get("克制的杏色印花");
+    if (mat && motif) {
+      const pear = print(mat, 5, .181, .227);
+      mat.geometry.computeBoundingBox();
+      pear.rotation.y = Math.PI;
+      pear.position.z = mat.geometry.boundingBox.min.z - .001;
+      motif.visible = false;
+    }
+  }
+
+  // The small dining cabinet is only 29 cm deep. Set the glazed cups on
+  // saucers around the centre of its top and leave the framed print clear.
+  const sideboardTop = names.get("奶油矮展示柜 · 薄石台面");
+  if (sideboardTop && names.has("低圆手工陶瓶")) {
+    sideboardTop.geometry.computeBoundingBox();
+    const y = sideboardTop.geometry.boundingBox.max.y;
+    const porcelain = new T.MeshStandardMaterial({color:0xe2dfce,roughness:.29});
+    const celadon = new T.MeshStandardMaterial({color:0xb1bcab,roughness:.32});
+    for (const [x, z, clay] of [[-.068, -.041, porcelain], [.049, .036, celadon]]) {
+      turned(sideboardTop,clay,x,y,z,[[.001,.002],[.031,.002],[.060,.009],
+        [.064,.012],[.064,.014],[.059,.014],[.037,.006],[.001,.006]]);
+      turned(sideboardTop,clay,x,y+.006,z,[[.001,0],[.025,0],[.029,.004],[.038,.038],
+        [.041,.064],[.039,.065],[.036,.060],[.032,.031],[.022,.008],[.001,.008]]);
+      const handle = new T.CatmullRomCurve3([[.038,.052,0],[.054,.057,0],
+        [.059,.041,0],[.051,.026,0],[.035,.022,0]].map(v=>new T.Vector3(...v)));
+      mesh(sideboardTop,new T.TubeGeometry(handle,20,.0038,8,false),clay,x,y+.006,z);
+    }
+  }
+
   const studyItem = layout.items.find(item => item.roomId === "child" && item.editorType === "desk");
   if (studyItem && names.has("儿童房 · 书桌面")) {
     const desk = place(studyItem.id, true);
@@ -374,6 +427,18 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     deskPart(panel(desk, oak, 0, h-.059, -d/2+.052, w-.11, .069, .022));
     deskPart(panel(desk, oak, 0, h-.060, .002, w-.148, .060, d-.128, .008));
     deskPart(panel(desk, oak, 0, h-.057, d/2-.050, w-.129, .054, .020, .009));
+    // A compact adjustable task light sits at the rear corner of the worktop.
+    const lamp = new T.Group();
+    lamp.position.set(w*.31,h,-d*.25);
+    desk.add(lamp);
+    const sage = new T.MeshStandardMaterial({color:0xaab5a2,roughness:.52});
+    turned(lamp,sage,0,0,0,[[.001,.001],[.059,.001],[.065,.005],[.061,.014],[.048,.019],[.001,.019]]);
+    rail(lamp,brass,[.012,.015,0],[.012,.233,0],.006);
+    rail(lamp,brass,[.012,.230,0],[-.062,.285,.023],.006);
+    const shade = turned(lamp,sage,-.064,.287,.023,[[.001,.004],[.020,.003],
+      [.028,-.006],[.056,-.056],[.058,-.064],[.056,-.066],[.052,-.063],[.023,-.010],[.001,-.007]]);
+    shade.rotation.z = -.28;
+    turned(shade,glaze,0,-.048,0,[[.001,-.012],[.030,-.009],[.044,-.002],[.045,0]]);
     // A slim exercise book has a separate cover and a recessed page block.
     const book = new T.Group();
     book.position.set(-w*.15, h, .02);
@@ -401,7 +466,7 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     for (const side of [-1, 1]) {
       const upright = rail(chair, oak,
         [side*span, seatCenter.y-.03, backCenter.z*.88],
-        [side*span, backCenter.y, backCenter.z], .013, .011);
+        [side*span, backCenter.y, backCenter.z+.019], .013, .011);
       upright.userData.studyOak = true;
     }
   }
@@ -424,6 +489,10 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
         shelf.add(book);
         panel(book,pages,0,height/2,0,width-.006,height-.006,.019,.003);
         for (const side of [-1,1]) panel(book,cover,0,height/2,side*.011,width,height,.003,.004);
+        if (print) {
+          const face = print(book, 2 + tier*3 + i, width-.008, height-.009);
+          face.position.set(0,height/2,.0135);
+        }
         panel(book,cover,-width/2+.002,height/2,0,.004,height,.024,.001);
       }
     }

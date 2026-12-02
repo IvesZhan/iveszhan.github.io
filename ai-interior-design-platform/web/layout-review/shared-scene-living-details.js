@@ -1,7 +1,7 @@
-import { finishJoinery } from "./shared-scene-joinery.js?v=single-cotton";
+import { finishJoinery } from "./shared-scene-joinery.js?v=riverbank-textiles";
 import { fitCreamLivingRooms } from "./shared-scene-cream-fitout.js";
 import { applyBedroomFinishes } from "./shared-scene-bedroom-finishes.js?v=study-contact";
-import { addWholeHomeFurnishings } from "./shared-scene-added-furnishings.js?v=study-oak";
+import { addWholeHomeFurnishings } from "./shared-scene-added-furnishings.js?v=riverbank-textiles";
 import { fitCityEnvironment } from "./shared-scene-city-environment.js";
 
 const profile = "jindi-v2-cream";
@@ -222,6 +222,10 @@ export async function addLivingDetails(THREE, model, configuration, layout, ligh
     pillow.rotation.set(-0.32, -0.10 + index * 0.19, dimensions.roll);
     sofa.add(pillow);
   }
+  for (const fabric of new Set(chairs.map(chair => chair.material))) {
+    fabric.color.multiply(new THREE.Color(0xe9decd));
+    fabric.normalScale.multiplyScalar(.78);
+  }
   for (const chair of chairs) {
     const seat = /sculpted linen seat$/.test(sourceName(chair));
     sewChairUpholstery(THREE, chair, { xAxis: 0, yAxis: seat ? 2 : 1, depthAxis: seat ? 1 : 2, thread: chairThread });
@@ -232,5 +236,5 @@ export async function addLivingDetails(THREE, model, configuration, layout, ligh
   fitCityEnvironment(THREE, model);
   await applyBedroomFinishes(THREE, model, layout);
   await addWholeHomeFurnishings(THREE, model, layout, lights);
-  await finishJoinery(THREE, model, materials.get("V2 furniture · 亚麻软包"));
+  await finishJoinery(THREE, model);
 }

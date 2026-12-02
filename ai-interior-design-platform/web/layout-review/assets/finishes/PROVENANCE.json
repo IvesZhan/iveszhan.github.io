@@ -402,6 +402,58 @@
           "colorSpace": "linear"
         }
       }
+    },
+    "riverbank-picture-books": {
+      "source": "OpenAI image generation for the Jindi riverbank illustration series",
+      "license": null,
+      "adjustments": "Eight original portrait gouaches on a four-column, two-row sheet. Local riverbank scenes are printed on matte paper, cropped proportionally inside each book cover or mat.",
+      "subjects": [
+        "egret",
+        "kite",
+        "ferry",
+        "raincoat",
+        "fox",
+        "pear",
+        "sailboat",
+        "swallows"
+      ],
+      "textures": {
+        "color": {
+          "file": "riverbank-picture-books.webp",
+          "width": 1536,
+          "height": 1024,
+          "bytes": 473496,
+          "sha256": "08e95aa7ebf322bd39e735ade95fd97f86ecc5080bd6b5a4916be554e054e2af",
+          "colorSpace": "sRGB"
+        }
+      }
+    },
+    "seat-twill": {
+      "source": "scripts/build_seat_twill.py",
+      "license": "Apache-2.0 (project-authored weave)",
+      "tileSizeM": [
+        0.144,
+        0.144
+      ],
+      "adjustments": "72 warp ends and 64 weft picks in a two-over-two broken twill. Dye and normal maps follow the same weave; yarn direction reverses every 18 ends.",
+      "textures": {
+        "color": {
+          "file": "seat-twill-color.jpg",
+          "width": 512,
+          "height": 512,
+          "bytes": 49388,
+          "sha256": "ad8243aeacd2ad5ba5309408b04d98443a9723aae42ee2461a12f9be8b1243b0",
+          "colorSpace": "sRGB"
+        },
+        "normal": {
+          "file": "seat-twill-normal.jpg",
+          "width": 512,
+          "height": 512,
+          "bytes": 115349,
+          "sha256": "1131386ae7a362ff52ecb4963fe7bb274957d9d5e7a3e0319315744680f601fd",
+          "colorSpace": "linear"
+        }
+      }
     }
   },
   "licenseText": "https://creativecommons.org/publicdomain/zero/1.0/",

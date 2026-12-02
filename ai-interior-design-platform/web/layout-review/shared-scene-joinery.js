@@ -1,3 +1,4 @@
+import { tailorStudyPad } from "./shared-scene-seat-pad.js";
 import { applyWoodWash } from "./shared-scene-wood-wash.js";
 
 // Box-map the machined boards in metres. Furniture can be rotated in the
@@ -31,10 +32,10 @@ function mapBoard(THREE, mesh, repeatM, directional) {
   mesh.geometry = geometry;
 }
 
-export async function finishJoinery(THREE, model, wovenFabric) {
+export async function finishJoinery(THREE, model) {
   const loader = new THREE.TextureLoader();
-  async function finishMaps(prefix) {
-    const maps = await Promise.all(['color','normal','roughness'].map(async channel => {
+  async function finishMaps(prefix, channels = ['color','normal','roughness']) {
+    const maps = await Promise.all(channels.map(async channel => {
       const url = new URL('./assets/finishes/'+prefix+'-'+channel+'.jpg', import.meta.url);
       const texture = await loader.loadAsync(url.href).catch(() => null);
       if (!texture) return null;
@@ -43,9 +44,10 @@ export async function finishJoinery(THREE, model, wovenFabric) {
       texture.anisotropy = 8;
       return texture;
     }));
-    return {map:maps[0],normalMap:maps[1],roughnessMap:maps[2]};
+    return {map:maps[0],normalMap:maps[1],roughnessMap:maps[2] ?? null};
   }
-  const [woodMaps, stoneMaps] = await Promise.all([finishMaps('oak-veneer'),finishMaps('ivory-stone')]);
+  const [woodMaps, stoneMaps, twill] = await Promise.all([finishMaps('oak-veneer'),
+    finishMaps('ivory-stone'), finishMaps('seat-twill',['color','normal'])]);
   const wood = new THREE.MeshStandardMaterial({name:'奶油风 · 清漆白橡木皮',...woodMaps,
     color:woodMaps.map ? 0xfffaf1 : 0xcebb9e, normalScale:new THREE.Vector2(.17,.17), roughness:.62});
   const studyOak = wood.clone();
@@ -56,13 +58,13 @@ export async function finishJoinery(THREE, model, wovenFabric) {
     color:stoneMaps.map ? 0xfffcf7 : 0xe4ddd3, normalScale:new THREE.Vector2(.22,.22), roughness:.57});
   const lacquer = new THREE.MeshPhysicalMaterial({name:'奶油风 · 杏白缎面烤漆',color:0xe8e1d5,
     roughness:.47, clearcoat:.22, clearcoatRoughness:.36});
-  const upholstery = wovenFabric?.clone() ?? new THREE.MeshStandardMaterial();
-  upholstery.name = '儿童房 · 燕麦织物软包';
-  upholstery.color.setHex(0xd6c4aa);
-  upholstery.roughness = .89;
+  const upholstery = new THREE.MeshPhysicalMaterial({name:'儿童房 · 燕麦斜纹软包', ...twill,
+    color:0xded0bc, roughness:.94, normalScale:new THREE.Vector2(.72,.72),
+    sheen:.17, sheenRoughness:.88, sheenColor:0xe6dac9, specularIntensity:.22});
   const chairCloth = upholstery.clone();
-  chairCloth.name = '儿童房 · 鼠尾草绿椅面';
-  chairCloth.color.setHex(0xc3c4ab);
+  chairCloth.name = '儿童房 · 灰绿斜纹椅面';
+  chairCloth.color.setHex(0xb6c4ac);
+  const thread = new THREE.MeshStandardMaterial({color:0x9ba88e,roughness:.94});
   model.updateMatrixWorld(true);
   model.traverseVisible(mesh => {
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
@@ -70,18 +72,21 @@ export async function finishJoinery(THREE, model, wovenFabric) {
     const old = mesh.material.name;
     if (name === '儿童房 · 圆角床头' || name === '儿童房 · 杏色软包床架') {
       mesh.material = upholstery;
-      mapBoard(THREE, mesh, .36, false);
+      mapBoard(THREE, mesh, .144, false);
     } else if (mesh.userData.studyOak || name.startsWith('儿童房 · 书椅腿')) {
       mesh.material = studyOak;
       mapBoard(THREE, mesh, 1.8, true);
-    } else if (old === '儿童房淡杏木' || name === '厨房 · 靠墙放置的浅木砧板') {
+    } else if (old === '儿童房淡杏木' || name === '厨房 · 靠墙放置的浅木砧板' ||
+        (name.startsWith('V2 餐椅 ') && /tapered oak leg|rear oak stile|seat timber foundation/.test(name))) {
       mesh.material = wood;
       mapBoard(THREE, mesh, 1.8, true);
     } else if (name === '儿童房 · 灰蓝靠垫' && old === '儿童房烟蓝亚麻') {
       mesh.material = chairCloth;
-    } else if (name.startsWith('儿童房 · 书椅') && old === '儿童房浅灰绿棉被') {
+      mapBoard(THREE, mesh, .144, false);
+    } else if (name === '儿童房 · 书椅坐垫' || name === '儿童房 · 书椅软背') {
+      tailorStudyPad(THREE, mesh, name.endsWith('坐垫'), thread);
       mesh.material = chairCloth;
-      mapBoard(THREE, mesh, .36, false);
+      mapBoard(THREE, mesh, .144, false);
     } else if (old === '儿童房杏白柜体') {
       mesh.material = lacquer;
     } else if (old === 'V2 furniture · 淡杏橡木' && /木台面|柜体|桌面|书桌|搁板|抽屉|收踢脚|木底座/.test(name) ||
