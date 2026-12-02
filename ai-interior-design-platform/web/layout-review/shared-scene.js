@@ -137,7 +137,7 @@ async function loadWalk() {
 }
 
 async function mountWalk() {
-  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js");
+  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=bath-walk");
   walkStatus.textContent = "正在载入 3D 场景…";
   for (const button of document.querySelectorAll("[data-move]")) button.disabled = true;
   const [layout, irradiance] = await Promise.all([

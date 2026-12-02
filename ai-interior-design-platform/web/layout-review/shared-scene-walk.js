@@ -1,11 +1,12 @@
 import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/addons/loaders/GLTFLoader.js";
 import { getLayoutBounds, loadLayoutScene } from "./scene.js";
-import { createWalkNavigation } from "./walk-navigation.js";
+import { createWalkNavigation } from "./walk-navigation.js?v=bath-walk";
 import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js";
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
-import { addLivingDetails } from "./shared-scene-living-details.js";
+import { addLivingDetails } from "./shared-scene-living-details.js?v=bath-walk";
+import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
 
 const directionKeys = new Map([
@@ -40,6 +41,15 @@ function disposeModel(model) {
   images.forEach((image) => image.close());
 }
 
+function fullyOpenDoor(door) {
+  const [x, z] = door.hinge;
+  const dx = door.closedTip[0] - x;
+  const dz = door.closedTip[1] - z;
+  const turn = Math.sign(dx * (door.openTip[1] - z) - dz * (door.openTip[0] - x));
+  const openTip = turn === 0 ? door.openTip : [x - turn * dz, z + turn * dx];
+  return { ...door, authoredTip: door.openTip, openTip };
+}
+
 function bindDoorMeshes(model, doors) {
   const nodes = new Map();
   model.traverse((node) => {
@@ -49,12 +59,17 @@ function bindDoorMeshes(model, doors) {
     const node = nodes.get(door.nodeName);
     if (!node?.parent) throw new Error("漫游模型缺少与门窗配置对应的门扇。");
     const [x, z] = door.hinge;
-    const opened = Math.atan2(door.openTip[1] - z, door.openTip[0] - x);
-    const closed = Math.atan2(door.closedTip[1] - z, door.closedTip[0] - x);
+    const angle = ([tipX, tipZ]) => Math.atan2(tipZ - z, tipX - x);
+    const authored = angle(door.authoredTip);
     const axis = vertical.clone().applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
-    const openedPose = node.quaternion.clone();
-    const closedPose = openedPose.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(axis, opened - closed));
-    return [door.openingId, { node, openedPose, closedPose }];
+    const authoredPose = node.quaternion.clone();
+    const poseAt = tip => authoredPose.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(axis, authored - angle(tip)));
+    const openedPose = poseAt(door.openTip);
+    const closedPose = poseAt(door.closedTip);
+    return [door.openingId, {
+      node,
+      setOpen(open) { node.quaternion.copy(open ? openedPose : closedPose); },
+    }];
   }));
 }
 
@@ -185,7 +200,13 @@ export async function mountSharedSceneWalk(container, {
   const requestedPosition = initialPose?.position ?? initialPose?.positionM;
   const eyeHeight = isVector(requestedPosition, 3) && requestedPosition[1] > 0
     ? requestedPosition[1] : 1.56;
-  const navigation = createWalkNavigation(scene, { eyeHeight, includeDoorLeaves: doors.length > 0, doorGeometry: doors, fixedPanels });
+  const hingedDoors = doors.map(fullyOpenDoor);
+  const bathrooms = prepareSharedBathrooms(scene);
+  const slidingDoors = bathrooms?.doors ?? [];
+  const navigation = createWalkNavigation(scene, {
+    eyeHeight, includeDoorLeaves: hingedDoors.length > 0, doorGeometry: hingedDoors,
+    fixedPanels: [...fixedPanels, ...slidingDoors.map(door => door.fixed)], slidingDoors,
+  });
   if (doors.some(({ openingId }) => !navigation.doorLeaf(openingId))) {
     throw new Error("漫游门扇和保存的门洞无法对应。");
   }
@@ -196,8 +217,9 @@ export async function mountSharedSceneWalk(container, {
   let visuals;
   let renderer;
   try {
-    visuals = bindDoorMeshes(model, doors);
+    visuals = bindDoorMeshes(model, hingedDoors);
     await addLivingDetails(THREE, model, walkPresentation?.livingDetails, scene, lightField?.roomEmitters ?? []);
+    for (const [id, door] of addSharedBathroomDoors(THREE, model, bathrooms)) visuals.set(id, door);
     renderer = new THREE.WebGLRenderer({ antialias: true });
   } catch (error) {
     disposeModel(model);
@@ -210,10 +232,7 @@ export async function mountSharedSceneWalk(container, {
   const world = new THREE.Scene();
   world.background = new THREE.Color(0xece6dc);
   world.add(model);
-  for (const door of doors) {
-    const visual = visuals.get(door.openingId);
-    if (navigation.doorLeaf(door.openingId)?.open === false) visual.node.quaternion.copy(visual.closedPose);
-  }
+  for (const [id, visual] of visuals) visual.setOpen(navigation.doorLeaf(id).open);
   const cream = model.userData.livingDetails === "jindi-v2-cream";
   let floorOcclusion;
   if (cream) {
@@ -402,7 +421,7 @@ export async function mountSharedSceneWalk(container, {
   function setDoorOpen(id, open) {
     const door = visuals.get(id);
     if (disposed || !door || !navigation.setDoorOpen(id, open, position)) return false;
-    door.node.quaternion.copy(open ? door.openedPose : door.closedPose);
+    door.setOpen(open);
     renderer.shadowMap.needsUpdate = true;
     onStatus?.("");
     draw();
@@ -481,7 +500,11 @@ export async function mountSharedSceneWalk(container, {
     const { left, top, width, height } = canvas.getBoundingClientRect();
     pointerNdc.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2);
     raycaster.setFromCamera(pointerNdc, camera);
-    const hit = raycaster.intersectObject(model, true).find(({ object }) => object.isMesh);
+    const hit = raycaster.intersectObject(model, true).find(({ object }) => {
+      if (!object.isMesh) return false;
+      for (let node = object; node; node = node.parent) if (!node.visible) return false;
+      return true;
+    });
     if (!hit || hit.distance > 2.4) return;
     const registered = [...visuals].find(([, { node }]) => {
       for (let leaf = hit.object; leaf; leaf = leaf.parent) if (leaf === node) return true;

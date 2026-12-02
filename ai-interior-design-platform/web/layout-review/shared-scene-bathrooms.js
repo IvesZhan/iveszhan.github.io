@@ -1,0 +1,121 @@
+const showerIds = new Set(["fmwxk4sew29", "fmwxk51p232"]);
+const publicToiletId = "fmwxk4vak30";
+const slidingHeight = 2.06;
+const leafThickness = 0.018;
+
+// V3 wet/dry boundaries in metres, inside the finished room faces.
+const enclosures = [
+  { id: "public-shower-slider", name: "公卫磨砂移门", axis: "x", wallAt: -8.94, ends: [2.99, 4.52] },
+  { id: "master-shower-slider", name: "主卫磨砂移门", axis: "z", wallAt: 0.992, ends: [-6.31, -4.74], stacksAtStart: true },
+];
+
+function segment(enclosure, start, end, offset = 0) {
+  const cross = enclosure.wallAt + offset;
+  const point = value => enclosure.axis === "x" ? [value, cross] : [cross, value];
+  return { start: point(start), end: point(end), thicknessM: leafThickness };
+}
+
+export function prepareSharedBathrooms(scene) {
+  const ids = new Set(scene.items.map(item => item.id));
+  if (![publicToiletId, ...showerIds].every(id => ids.has(id))) return null;
+  const previousToilet = scene.items.find(item => item.id === publicToiletId);
+  const toilet = { ...previousToilet, center: [4.17, -8.58], rotationRad: Math.PI / 2 };
+  scene.items = scene.items.filter(item => !showerIds.has(item.id))
+    .map(item => item.id === toilet.id ? toilet : item);
+  const doors = enclosures.map(enclosure => {
+    const [start, end] = enclosure.ends;
+    const middle = (start + end) / 2;
+    const fixed = enclosure.stacksAtStart ? [start, middle + 0.012] : [middle - 0.012, end];
+    const closed = enclosure.stacksAtStart ? [middle, end] : [start, middle];
+    const opened = enclosure.stacksAtStart ? [start, middle] : [middle, end];
+    return {
+      ...enclosure,
+      fixed: segment(enclosure, ...fixed, -0.016),
+      closed: segment(enclosure, ...closed, 0.016),
+      opened: segment(enclosure, ...opened, 0.016),
+      heightM: slidingHeight,
+      initiallyOpen: true,
+    };
+  });
+  return { doors, previousToilet, toilet };
+}
+
+export function addSharedBathroomDoors(T, model, bathrooms) {
+  if (!bathrooms) return new Map();
+  const toiletParts = [];
+  model.traverse(node => {
+    const id = node.userData.v2_item_id ?? node.userData.decor_parent_v2_item_id;
+    if (showerIds.has(id)) node.visible = false;
+    if (id === publicToiletId) toiletParts.push(node);
+  });
+
+  const { previousToilet, toilet, doors } = bathrooms;
+  const relocated = new T.Group();
+  relocated.name = "公卫 · 干区马桶";
+  relocated.position.set(previousToilet.center[0], 0, previousToilet.center[1]);
+  model.add(relocated);
+  // Parent meshes and fittings move together. Skip children already carried by a tagged ancestor.
+  const parts = new Set(toiletParts);
+  for (const part of toiletParts) {
+    let ancestor = part.parent;
+    while (ancestor && !parts.has(ancestor)) ancestor = ancestor.parent;
+    if (!ancestor) relocated.attach(part);
+  }
+  relocated.position.set(toilet.center[0], 0, toilet.center[1]);
+  relocated.rotation.y = previousToilet.rotationRad - toilet.rotationRad;
+
+  const opaque = new T.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.53 });
+  const nickel = new T.MeshStandardMaterial({ color: 0xb0a18a, metalness: 0.5, roughness: 0.36 });
+
+  function piece(parent, material, width, height, depth, x, y, z) {
+    const mesh = new T.Mesh(new T.BoxGeometry(width, height, depth), material);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  }
+
+  return new Map(doors.map(door => {
+    const [start, end] = door.ends;
+    const span = end - start;
+    const frame = new T.Group();
+    frame.name = door.name;
+    if (door.axis === "x") frame.position.z = door.wallAt;
+    else {
+      frame.position.x = door.wallAt;
+      frame.rotation.y = -Math.PI / 2;
+    }
+    model.add(frame);
+    const center = (start + end) / 2;
+    piece(frame, nickel, span, 0.012, 0.06, center, 0.006, 0);
+    piece(frame, nickel, span, 0.038, 0.06, center, slidingHeight + 0.008, 0);
+    for (const at of [start, end]) {
+      piece(frame, nickel, 0.024, slidingHeight, 0.054, at, slidingHeight / 2, 0);
+    }
+
+    const axisIndex = door.axis === "x" ? 0 : 1;
+    const trackSide = door.axis === "x" ? 1 : -1;
+    const fixedCenter = (door.fixed.start[axisIndex] + door.fixed.end[axisIndex]) / 2;
+    const height = slidingHeight - 0.034;
+    piece(frame, opaque, span / 2 + 0.012, height, leafThickness, fixedCenter, height / 2 + 0.016, -0.016 * trackSide);
+
+    const node = new T.Group();
+    node.name = door.name + " · 活动门扇";
+    frame.add(node);
+    node.position.z = 0.016 * trackSide;
+    const width = span / 2;
+    piece(node, opaque, width, height, leafThickness, 0, height / 2 + 0.016, 0);
+    for (const edge of [-1, 1]) {
+      piece(node, nickel, 0.013, height, leafThickness + 0.004, edge * width / 2, height / 2 + 0.016, 0);
+    }
+    const handle = (door.stacksAtStart ? 1 : -1) * (width / 2 - 0.063);
+    for (const side of [-1, 1]) piece(node, nickel, 0.017, 0.14, 0.023, handle, 1.06, side * 0.018);
+
+    function setOpen(open) {
+      const leaf = open ? door.opened : door.closed;
+      node.position.x = (leaf.start[axisIndex] + leaf.end[axisIndex]) / 2;
+    }
+    setOpen(door.initiallyOpen);
+    return [door.id, { node, setOpen }];
+  }));
+}

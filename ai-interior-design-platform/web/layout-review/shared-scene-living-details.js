@@ -1,7 +1,7 @@
 import { finishJoinery } from "./shared-scene-joinery.js";
 import { fitCreamLivingRooms } from "./shared-scene-cream-fitout.js";
 import { applyBedroomFinishes } from "./shared-scene-bedroom-finishes.js";
-import { addWholeHomeFurnishings } from "./shared-scene-added-furnishings.js";
+import { addWholeHomeFurnishings } from "./shared-scene-added-furnishings.js?v=bath-walk";
 import { fitCityEnvironment } from "./shared-scene-city-environment.js";
 
 const profile = "jindi-v2-cream";

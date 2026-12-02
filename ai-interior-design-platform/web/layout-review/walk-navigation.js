@@ -131,14 +131,21 @@ function blocksDoorSweep(door, point, radius) {
 }
 
 export function createWalkNavigation(scene, options = {}) {
-  const { radius: requestedRadius, eyeHeight, includeDoorLeaves = false, doorGeometry = null, fixedPanels = [] } = options;
+  const { radius: requestedRadius, eyeHeight, includeDoorLeaves = false, doorGeometry = null, fixedPanels = [], slidingDoors = [] } = options;
   const radius = Number.isFinite(requestedRadius) && requestedRadius > 0 ? Math.max(0.04, requestedRadius) : 0.18;
   const bodyHeight = (Number.isFinite(eyeHeight) && eyeHeight > 0 ? eyeHeight : 1.56) + 0.12;
   const rooms = scene.rooms.filter((room) => !room.excludeFromRoutes).map(roomBounds);
   const roomIds = new Set(rooms.map(({ room }) => room.id));
   const obstacles = fixedPanels.map(({ start, end, thicknessM }) => segmentRectangle(start, end, thicknessM));
   const bridges = [];
-  const doors = new Map();
+  const doors = new Map(slidingDoors.map(({ id, opened, closed, heightM, initiallyOpen }) => {
+    const leaf = segment => ({ ...segment, openingId: id, heightM, sillM: 0 });
+    return [id, {
+      open: initiallyOpen, sliding: true, opened: leaf(opened), closed: leaf(closed),
+      openedBox: segmentRectangle(opened.start, opened.end, opened.thicknessM),
+      closedBox: segmentRectangle(closed.start, closed.end, closed.thicknessM),
+    }];
+  }));
   const authoredDoors = doorGeometry && new Map(doorGeometry.map((door) => [door.openingId, door]));
   const openingsByWall = new Map();
   let entrance = null;
@@ -310,7 +317,7 @@ export function createWalkNavigation(scene, options = {}) {
     if (door.open === open) return true;
     if (isPoint(position) && (
       circleCollision(open ? door.openedBox : door.closedBox, position, radius) ||
-      authoredDoors && blocksDoorSweep(door, position, radius)
+      !open && authoredDoors && !door.sliding && blocksDoorSweep(door, position, radius)
     )) return false;
     door.open = open;
     return true;
