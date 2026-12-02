@@ -1,3 +1,5 @@
+import { applyWoodWash } from "./shared-scene-wood-wash.js";
+
 // Box-map the machined boards in metres. Furniture can be rotated in the
 // workbench without rotating its veneer off the board or stretching the edges.
 function mapBoard(THREE, mesh, repeatM, directional) {
@@ -46,6 +48,10 @@ export async function finishJoinery(THREE, model, wovenFabric) {
   const [woodMaps, stoneMaps] = await Promise.all([finishMaps('oak-veneer'),finishMaps('ivory-stone')]);
   const wood = new THREE.MeshStandardMaterial({name:'奶油风 · 清漆白橡木皮',...woodMaps,
     color:woodMaps.map ? 0xfffaf1 : 0xcebb9e, normalScale:new THREE.Vector2(.17,.17), roughness:.62});
+  const studyOak = wood.clone();
+  studyOak.name = "儿童房 · 蜜白橡木";
+  studyOak.normalScale.setScalar(.09);
+  applyWoodWash(THREE, studyOak, 0xf3dab7, .65);
   const stone = new THREE.MeshStandardMaterial({name:'奶油风 · 细磨象牙石',...stoneMaps,
     color:stoneMaps.map ? 0xfffcf7 : 0xe4ddd3, normalScale:new THREE.Vector2(.22,.22), roughness:.57});
   const lacquer = new THREE.MeshPhysicalMaterial({name:'奶油风 · 杏白缎面烤漆',color:0xe8e1d5,
@@ -56,7 +62,7 @@ export async function finishJoinery(THREE, model, wovenFabric) {
   upholstery.roughness = .89;
   const chairCloth = upholstery.clone();
   chairCloth.name = '儿童房 · 鼠尾草绿椅面';
-  chairCloth.color.setHex(0xb0bc9e);
+  chairCloth.color.setHex(0xc3c4ab);
   model.updateMatrixWorld(true);
   model.traverseVisible(mesh => {
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
@@ -65,6 +71,9 @@ export async function finishJoinery(THREE, model, wovenFabric) {
     if (name === '儿童房 · 圆角床头' || name === '儿童房 · 杏色软包床架') {
       mesh.material = upholstery;
       mapBoard(THREE, mesh, .36, false);
+    } else if (mesh.userData.studyOak || name.startsWith('儿童房 · 书椅腿')) {
+      mesh.material = studyOak;
+      mapBoard(THREE, mesh, 1.8, true);
     } else if (old === '儿童房淡杏木' || name === '厨房 · 靠墙放置的浅木砧板') {
       mesh.material = wood;
       mapBoard(THREE, mesh, 1.8, true);

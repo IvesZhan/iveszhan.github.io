@@ -1,7 +1,8 @@
 import { applyGroundContact } from "./shared-scene-floor-occlusion.js";
 
 import { dressSavedBeds } from "./shared-scene-bedding.js?v=jindi-child-kitchen";
-import { finishMasterBedside } from "./shared-scene-master-bedside.js";
+import { finishBedroomBedside } from "./shared-scene-master-bedside.js?v=study-oak";
+import { applyWoodWash } from "./shared-scene-wood-wash.js";
 
 async function bedroomOak(THREE) {
   const loader = new THREE.TextureLoader();
@@ -20,7 +21,12 @@ async function bedroomOak(THREE) {
   const oak = new THREE.MeshStandardMaterial({ name: "卧室 · 哑光浅橡木地板", map, normalMap, roughnessMap,
     normalScale: new THREE.Vector2(0.24, 0.24), roughness: roughnessMap ? 0.93 : 0.65 });
   applyGroundContact(THREE, oak);
-  return oak;
+  const limed = oak.clone();
+  limed.name = "卧室 · 浅麦色白橡木";
+  limed.normalScale.setScalar(.12);
+  applyGroundContact(THREE, limed);
+  applyWoodWash(THREE, limed, 0xefdfc8, .58);
+  return { oak, limed };
 }
 
 // Coordinates are local to the headrail: X along the window, +Z into the room.
@@ -234,7 +240,7 @@ export async function applyBedroomFinishes(THREE, model, layout) {
     geometry.computeVertexNormals();
     geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     floor.geometry = geometry;
-    floor.material = wood;
+    floor.material = nameOf(floor) === "主卧 floor" ? wood.oak : wood.limed;
   }
   const cotton = meshes.find(node => nameOf(node).endsWith("象牙枕"))?.material;
   if (layout && cotton) {
@@ -252,7 +258,7 @@ export async function applyBedroomFinishes(THREE, model, layout) {
     }
   }
   await dressSavedBeds(THREE, meshes, beds, layout, cotton);
-  if (layout) finishMasterBedside(THREE, meshes, layout);
+  if (layout) finishBedroomBedside(THREE, meshes, layout);
   // Stone is distinct from the glazed basin, including the vanity encountered from the hall.
   const counters = meshes.filter(n => nameOf(n).endsWith("一体奶白石面"));
   const stone = meshes.find(n => n.material?.name === "V2 Cream · Honed ivory limestone")?.material;

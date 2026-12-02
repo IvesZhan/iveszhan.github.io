@@ -6,7 +6,7 @@ import { planWalkRoute } from "./walk-route.js";
 import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=jindi-child-kitchen";
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
-import { addLivingDetails } from "./shared-scene-living-details.js?v=jindi-child-kitchen";
+import { addLivingDetails } from "./shared-scene-living-details.js?v=study-oak";
 import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=wall-shower";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
 
@@ -393,7 +393,6 @@ export async function mountSharedSceneWalk(container, {
   function setViewpoint(view) {
     const candidate = view?.position;
     if (disposed || !isVector(candidate, 3) || !isVector(view.target, 3) ||
-        Math.abs(candidate[1] - eyeHeight) > 0.001 ||
         !navigation.canOccupy([candidate[0], candidate[2]])) return false;
     clearInput();
     position = [candidate[0], candidate[2]];
@@ -402,7 +401,9 @@ export async function mountSharedSceneWalk(container, {
       camera.updateProjectionMatrix();
     }
     reportRoom();
-    lookAt(view.target);
+    // Saved viewpoints use slightly different eye heights. Keep walking height
+    // fixed and translate the target with the eye to retain the saved pitch.
+    lookAt([view.target[0], view.target[1] + eyeHeight - candidate[1], view.target[2]]);
     return true;
   }
 

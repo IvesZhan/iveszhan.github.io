@@ -353,6 +353,59 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     for (let i=0;i<5;i++) panel(rack,cloth,(i-2)*(w-.17)/4,h-.003,0,.043,.006,d-.019,.002);
   }
 
+  const studyItem = layout.items.find(item => item.roomId === "child" && item.editorType === "desk");
+  if (studyItem && names.has("儿童房 · 书桌面")) {
+    const desk = place(studyItem.id, true);
+    const { widthM: w, depthM: d, heightM: h } = studyItem;
+    for (const part of names.values()) {
+      if (part.userData.v2_item_id === studyItem.id || part.userData.decor_parent_v2_item_id === studyItem.id ||
+          (part.userData.name || part.name) === "儿童房 · 作业本") part.visible = false;
+    }
+    // Local +Z faces the chair. Keep the entire knee space open below the drawer.
+    function deskPart(part) { part.userData.studyOak = true; return part; }
+    deskPart(panel(desk, oak, 0, h-.014, 0, w, d, .028, .035)).rotation.x = -Math.PI/2;
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        deskPart(rail(desk, oak, [side*(w/2-.031), .001, end*(d/2-.031)],
+          [side*(w/2-.053), h-.026, end*(d/2-.050)], .018, .026));
+      }
+      deskPart(panel(desk, oak, side*(w/2-.052), h-.055, 0, .028, .061, d-.10));
+    }
+    deskPart(panel(desk, oak, 0, h-.059, -d/2+.052, w-.11, .069, .022));
+    deskPart(panel(desk, oak, 0, h-.060, .002, w-.148, .060, d-.128, .008));
+    deskPart(panel(desk, oak, 0, h-.057, d/2-.050, w-.129, .054, .020, .009));
+    // A slim exercise book has a separate cover and a recessed page block.
+    const book = new T.Group();
+    book.position.set(-w*.15, h, .02);
+    book.rotation.y = .08;
+    desk.add(book);
+    const cover = new T.MeshStandardMaterial({color:0xcabab0,roughness:.87});
+    for (const [y, width, depth, thickness, material] of [
+      [.001,.202,.152,.002,cover], [.005,.199,.148,.006,pages], [.009,.202,.152,.002,cover],
+    ]) panel(book, material, 0, y, 0, width, depth, thickness, .004).rotation.x = -Math.PI/2;
+  }
+
+  const studyChair = layout.items.find(item => item.roomId === "child" && item.editorType === "chair");
+  const cushion = names.get("儿童房 · 书椅坐垫");
+  const back = names.get("儿童房 · 书椅软背");
+  if (studyChair && cushion && back) {
+    // The saved upholstered back floats above the seat. Join it to the two
+    // rear legs, using the actual pads to locate the tenons.
+    const chair = place(studyChair.id, true);
+    chair.updateWorldMatrix(true, false);
+    const seatBox = new T.Box3().setFromObject(cushion);
+    const backBox = new T.Box3().setFromObject(back);
+    const seatCenter = chair.worldToLocal(seatBox.getCenter(new T.Vector3()));
+    const backCenter = chair.worldToLocal(backBox.getCenter(new T.Vector3()));
+    const span = studyChair.widthM * .36;
+    for (const side of [-1, 1]) {
+      const upright = rail(chair, oak,
+        [side*span, seatCenter.y-.03, backCenter.z*.88],
+        [side*span, backCenter.y, backCenter.z], .013, .011);
+      upright.userData.studyOak = true;
+    }
+  }
+
   const shelf = place("v2-child-board-books");
   if (shelf) {
     const {widthM:w,depthM:d,heightM:h} = items.get("v2-child-board-books");

@@ -143,17 +143,17 @@ function upholsteredHeadboard(T, board) {
   board.add(welt);
 }
 
-export function finishMasterBedside(T, meshes, layout) {
+export function finishBedroomBedside(T, meshes, layout) {
   const bed = layout.items.find(item => item.roomId === "master" && item.name === "双人床");
-  if (!bed) return;
+
   const nameOf = node => node.userData.name || node.name;
-  const board = meshes.find(mesh => mesh.userData.v2_item_id === bed.id && nameOf(mesh).endsWith("收边软包床头"));
+  const board = bed && meshes.find(mesh => mesh.userData.v2_item_id === bed.id && nameOf(mesh).endsWith("收边软包床头"));
   if (board) upholsteredHeadboard(T, board);
   const window = layout.openings.find(opening => opening.id === "master-south-window");
-  const tables = layout.items.filter(item => item.roomId === "master" && item.editorType === "nightstand");
-  if (!window || !tables.length) return;
-  const windowZ = (window.segment[0][1] + window.segment[1][1]) / 2;
-  const windowTable = tables.reduce((a, b) => Math.abs(a.center[1] - windowZ) < Math.abs(b.center[1] - windowZ) ? a : b);
+  const tables = layout.items.filter(item => ["master", "guest", "flex"].includes(item.roomId) && item.editorType === "nightstand");
+  const windowZ = window && (window.segment[0][1] + window.segment[1][1]) / 2;
+  const windowTable = tables.filter(table => table.roomId === "master" && window)
+    .sort((a, b) => Math.abs(a.center[1] - windowZ) - Math.abs(b.center[1] - windowZ))[0];
   const linen = new T.MeshStandardMaterial({name:"灯罩 · 杏白细织布", color:0xf0e4cf,
     roughness:.86, normalMap:board?.material.normalMap ?? null, normalScale:new T.Vector2(.10,.10)});
   const materials = {
@@ -167,6 +167,19 @@ export function finishMasterBedside(T, meshes, layout) {
   for (const table of tables) {
     const top = meshes.find(mesh => mesh.userData.v2_item_id === table.id && /薄橡木台面(?:\.\d+)?$/.test(nameOf(mesh)));
     if (!top) continue;
+    // Older exports extended the lacquered carcass up through the oak cap.
+    // Seat the cap on the carcass so only wood is visible beneath the lamp.
+    const body = meshes.find(mesh => mesh.userData.v2_item_id === table.id && nameOf(mesh).endsWith("圆弧柜身"));
+    if (body) {
+      const capBox = new T.Box3().setFromObject(top);
+      const bodyBox = new T.Box3().setFromObject(body);
+      const overlap = bodyBox.max.y - capBox.min.y;
+      const height = bodyBox.max.y - bodyBox.min.y;
+      if (overlap > .001 && overlap < height) {
+        body.scale.y *= (height - overlap) / height;
+        body.position.y += bodyBox.min.y - new T.Box3().setFromObject(body).min.y;
+      }
+    }
     for (const mesh of meshes) {
       if (mesh.userData.decor_parent_v2_item_id === table.id && /迷你灯座|阅读灯立杆|米色褶布小灯罩/.test(nameOf(mesh))) mesh.visible = false;
     }
@@ -181,6 +194,7 @@ export function finishMasterBedside(T, meshes, layout) {
       readingLamp(T, surface, materials).position.set(-table.widthM*.07, 0, -table.depthM*.12);
     } else {
       potteryLamp(T, surface, materials).position.set(-table.widthM*.19, 0, -table.depthM*.09);
+      if (table.roomId !== "master") continue;
       const binding = new T.MeshStandardMaterial({color:0xc3af91, roughness:.83});
       const paper = new T.MeshStandardMaterial({color:0xe1d6c1, roughness:.91});
       book(T, surface, binding, paper).position.set(table.widthM*.235, 0, table.depthM*.09);
