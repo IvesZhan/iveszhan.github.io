@@ -421,7 +421,7 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
   const knit=meshes.find(n=>n.material.name.includes("植物纤维针织"))?.material;
   const palette={master:[0xf5eee2,0xfff9ed],guest:[0xebded3,0xfaf4eb],
     flex:[0xd9dfd0,0xf3f3e8],child:[0xd9e5d3,0xfcf7eb]};
-  const usesDrapedBedding = roomId => ["master", "guest", "flex"].includes(roomId);
+  const usesDrapedBedding = roomId => ["master", "guest", "flex", "child"].includes(roomId);
   const beddingAssets = beds.some(cover => usesDrapedBedding(saved.get(cover.userData.v2_item_id)?.roomId))
     ? await Promise.all([
         bedroomTextileMaps(T, "jersey-bed-cotton"), bedroomTextileMaps(T, "oatmeal-chevron-knit"),
@@ -451,7 +451,7 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
       const [[cottonMap, cottonNormal], [knitMap, knitNormal], asset, template, relief] = beddingAssets;
       const drape = template?.clone(true);
       cottonRelief = relief;
-      lumbarAsset = asset;
+      lumbarAsset = item.roomId === "child" ? null : asset;
       cloth.map = turned.map = cottonMap;
       if (cottonNormal) cloth.normalMap = turned.normalMap = cottonNormal;
       cloth.color.setHex(master ? (cottonMap ? 0xfaf4ec : 0xe1ddd4) : body);
@@ -470,7 +470,7 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
       throwFabric.roughness = .95;
       throwFabric.sheen = .16; throwFabric.sheenRoughness = .9;
       throwFabric.specularIntensity = .18;
-      if (!lumbarAsset) {
+      if (!lumbarAsset && item.roomId !== "child") {
         lumbarMaterial = throwFabric.clone();
         lumbarMaterial.name = "主卧 · 灰杏针织腰枕";
         const [lumbarMap, lumbarNormal] = await bedroomTextileMaps(T, "oatmeal-bed-knit");
@@ -479,7 +479,7 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
         lumbarMaterial.normalScale?.setScalar(1.20);
         lumbarMaterial.color.setHex(lumbarMap ? 0xe0d9d2 : 0xaaa399);
       }
-      if (!fitSimulatedBedding(T, cover, deck, drape, cloth, turned, throwFabric, relief, item.roomId !== "guest")) {
+      if (!fitSimulatedBedding(T, cover, deck, drape, cloth, turned, throwFabric, relief, master || item.roomId === "flex")) {
         dressMasterBed(T,cover,deck,cloth,turned,throwFabric);
       }
     } else {

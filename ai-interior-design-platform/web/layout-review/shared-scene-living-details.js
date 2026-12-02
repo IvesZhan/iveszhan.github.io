@@ -1,7 +1,7 @@
-import { finishJoinery } from "./shared-scene-joinery.js";
+import { finishJoinery } from "./shared-scene-joinery.js?v=jindi-child-kitchen";
 import { fitCreamLivingRooms } from "./shared-scene-cream-fitout.js";
-import { applyBedroomFinishes } from "./shared-scene-bedroom-finishes.js?v=room-textiles";
-import { addWholeHomeFurnishings } from "./shared-scene-added-furnishings.js?v=interior-door-trim";
+import { applyBedroomFinishes } from "./shared-scene-bedroom-finishes.js?v=jindi-child-kitchen";
+import { addWholeHomeFurnishings } from "./shared-scene-added-furnishings.js?v=jindi-child-kitchen";
 import { fitCityEnvironment } from "./shared-scene-city-environment.js";
 
 const profile = "jindi-v2-cream";
@@ -232,5 +232,5 @@ export async function addLivingDetails(THREE, model, configuration, layout, ligh
   fitCityEnvironment(THREE, model);
   await applyBedroomFinishes(THREE, model, layout);
   await addWholeHomeFurnishings(THREE, model, layout, lights);
-  await finishJoinery(THREE, model);
+  await finishJoinery(THREE, model, materials.get("V2 furniture · 亚麻软包"));
 }

@@ -285,10 +285,15 @@ function skyOpenings(scene, probes, roomNumbers, openRoomIds) {
   const daylight = mean(openLevels);
   const result = [];
   for (const aperture of scene.openings) {
-    if (aperture.kind !== "window" || aperture.roomIds.length !== 1) continue;
-    const room = aperture.roomIds[0];
+    // The child's only daylight comes through the open slider into the
+    // glazed laundry. Its jambs limit the solid angle reaching the bed.
+    const laundryDoor = aperture.id === "child-laundry-door" && aperture.roomIds.includes("child")
+      && aperture.roomIds.includes("laundry") && levels.has("laundry");
+    if (!laundryDoor && (aperture.kind !== "window" || aperture.roomIds.length !== 1)) continue;
+    const room = laundryDoor ? "child" : aperture.roomIds[0];
     if (open.has(room) || !roomNumbers.has(room)) continue;
-    const deficit = Math.max(0, daylight - mean(levels.get(room) || [0]));
+    const sourceLevel = laundryDoor ? mean(levels.get("laundry")) : daylight;
+    const deficit = Math.max(0, sourceLevel - mean(levels.get(room) || [0]));
     if (deficit < 0.05) continue;
     const corner = Boolean(aperture.curve);
     // The room-centre probe is well behind the corner glazing. Restore the
@@ -433,7 +438,7 @@ function wallIrradianceField(model, input, liveRooms) {
         normals[corner].fromBufferAttribute(directions, index + corner).applyNormalMatrix(normalMatrix);
       }
       for (const chart of charts) {
-        if (object.userData.liveWallLightingRoom && object.userData.liveWallLightingRoom === chart.roomId) continue;
+        if (object.userData.liveWallLightingRoom === chart.roomId) continue;
         const fits = points.every((point, corner) => {
           difference.subVectors(point, chart.origin);
           if (normals[corner].dot(chart.normal) < 0.94 || Math.abs(difference.dot(chart.normal)) > 0.008) return false;
@@ -553,17 +558,31 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
     relitRooms.add("child");
   }
   const lamps = cream ? roomFixtures(model, scene, relitRooms) : null;
+  const laundryDoor = scene.openings.find(opening => opening.id === "child-laundry-door");
+  const laundryWindow = scene.openings.find(opening => opening.kind === "window" && opening.roomIds.includes("laundry"));
+  const openingArea = opening => {
+    const [[x0, z0], [x1, z1]] = opening.segment;
+    return Math.hypot(x1 - x0, z1 - z0) * opening.heightM;
+  };
+  // Child probes predate the laundry partition. Scale the old open-bay
+  // ambient by the remaining aperture; the directional term uses that doorway.
+  const childAmbient = laundryDoor && laundryWindow
+    ? Math.min(1, openingArea(laundryDoor) / Math.max(.01, openingArea(laundryWindow))) : 1;
   const roomProbes = probes.map(probe => {
     if (!liveRooms.has(probe.roomId)) return probe;
     // Preserve measured directional contrast while removing the cast from the old yellow interiors.
     return { ...probe, coefficients: probe.coefficients.map(([r, g, b]) => {
       const level = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      return [r, g, b].map(channel => THREE.MathUtils.lerp(channel, level, 0.73));
+      return [r, g, b].map(channel => childAmbient * THREE.MathUtils.lerp(channel, level, 0.73));
     }) };
   });
   const field = lightingField(scene, roomProbes, openRoomIds, relitRooms, cream);
   const sky = field.sky;
-  const wallField = wallIrradianceField(model, input.wallIrradiance, liveRooms);
+  // The current kitchen runs and hood replaced the cupboards in the bake.
+  // Filter by the receiving face's room, including legacy walls with no wall ID.
+  const liveWallRooms = new Set(liveRooms);
+  if (model.userData.kitchenRefitted) liveWallRooms.add("kitchen");
+  const wallField = wallIrradianceField(model, input.wallIrradiance, liveWallRooms);
   const materials = new Map();
   const scoped = Array.isArray(input.roomEmitters) && input.roomEmitters.length > 0;
   model.traverse((object) => {

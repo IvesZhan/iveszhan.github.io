@@ -28,6 +28,7 @@ export function finishKitchen(T, model, layout, names) {
   const housing = new T.Group();
   housing.name = "厨房 · 双窗厨柜收口";
   model.add(housing);
+  model.userData.kitchenRefitted = true;
   const cooker = new T.Group();
   cooker.name = "厨房 · 靠实墙烟灶";
   cooker.position.set(wallX,0,hobZ);
@@ -53,11 +54,6 @@ export function finishKitchen(T, model, layout, names) {
   }
   for (const [name,part] of names) {
     if (/^厨房 · (侧墙挡水板|后墙杏白石材挡板|烟机|双头灶玻璃面|燃气灶炉头圈|灶台炉架|高弧拉丝水龙头|龙头控制拨手)/.test(name)) part.visible=false;
-    // These room charts were baked when cupboards and the extractor covered
-    // the west window. Keep outside and adjacent-room charts on the same wall.
-    if (name === "厨房 ceiling" || [westWall.id,northWall.id,"wall_014","wall_021"].includes(part.userData.shared_scene_wall_id)) {
-      part.userData.liveWallLightingRoom="kitchen";
-    }
   }
 
   // The north run stops short of the inside corner in the saved fit-out. Continue
@@ -67,19 +63,24 @@ export function finishKitchen(T, model, layout, names) {
   const northCabStart = sinkRun.center[0]-sinkRun.widthM/2;
   const northTop = names.get("V2 橱柜台面 fmwxk4isw26 · slim countertop");
   const topFinish=northTop?.material || stone;
-  box(housing,northCabStart-wallX,.03,northFront-wallZ,topFinish,(northCabStart+wallX)/2,worktopY-.015,(northFront+wallZ)/2);
-  box(housing,sinkRun.widthM,.03,northBack-wallZ,topFinish,sinkRun.center[0],worktopY-.015,(northBack+wallZ)/2);
+  function worktop(width, depth, x, z) {
+    const top = box(housing, width, .03, depth, topFinish, x, worktopY-.015, z);
+    top.userData.honedStone = true;
+  }
+  worktop(northCabStart-wallX,northFront-wallZ,(northCabStart+wallX)/2,(northFront+wallZ)/2);
+  worktop(sinkRun.widthM,northBack-wallZ,sinkRun.center[0],(northBack+wallZ)/2);
   box(housing,northCabStart-wallX-.006,worktopY-.09,northFront-wallZ-.012,paint,
     (northCabStart+wallX)/2,(worktopY+.05)/2,(northFront+wallZ)/2-.006);
   const westBack=hobRun.center[0]-hobRun.depthM/2;
-  box(housing,westBack-wallX,.03,hobRun.widthM,topFinish,(westBack+wallX)/2,worktopY-.015,hobRun.center[1]);
+  worktop(westBack-wallX,hobRun.widthM,(westBack+wallX)/2,hobRun.center[1]);
   const splashTop=worktopY+.75;
   function panel(west, start, end, top) {
     const h=top-worktopY;
     if (end<=start || h<=0) return;
     const mid=(start+end)/2;
-    box(housing,west?.012:end-start,h,west?end-start:.012,stone,
+    const splashback = box(housing,west?.012:end-start,h,west?end-start:.012,stone,
       west?wallX+.006:mid,worktopY+h/2,west?mid:wallZ+.006);
+    splashback.userData.honedStone = true;
     box(housing,west?.014:end-start,.003,west?end-start:.014,gasket,
       west?wallX+.007:mid,worktopY+.0015,west?mid:wallZ+.007);
   }

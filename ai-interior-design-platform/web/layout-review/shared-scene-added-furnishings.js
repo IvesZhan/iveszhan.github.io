@@ -1,5 +1,5 @@
 import { fitMasterSeating } from "./shared-scene-master-seating.js";
-import { finishKitchen } from "./shared-scene-kitchen.js";
+import { finishKitchen } from "./shared-scene-kitchen.js?v=jindi-child-kitchen";
 import { applyGroundContact } from "./shared-scene-floor-occlusion.js";
 import { Reflector } from "./vendor/addons/objects/Reflector.js";
 
@@ -125,6 +125,32 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
       mesh(lining, lintel, doorFinish, 0, height + (trimWidth - overlap) / 2, z);
     }
   }
+  // Bridge the finished tile and the lower timber floor inside the hall jamb.
+  const childEntry = layout.openings.find(o => o.id === "child-door");
+  const timberFloor = names.get("儿童房 floor");
+  const hallFloor = names.get("卧室过道 · 800 通铺");
+  if (childEntry && timberFloor && hallFloor) {
+    const [[ax, az], [bx, bz]] = childEntry.segment;
+    const timber = new T.Box3().setFromObject(timberFloor);
+    const tile = new T.Box3().setFromObject(hallFloor);
+    const halfDepth = walls.get(childEntry.wallId).thicknessM / 2;
+    const across = new T.Vector2(az-bz, bx-ax).normalize();
+    const center = timber.getCenter(new T.Vector3());
+    if ((center.x-ax)*across.x + (center.z-az)*across.y < 0) across.negate();
+    const dx = halfDepth*across.x, dz = halfDepth*across.y;
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute("position", new T.Float32BufferAttribute([
+      ax-dx,tile.max.y+.001,az-dz, bx-dx,tile.max.y+.001,bz-dz,
+      ax,tile.max.y+.001,az, bx,tile.max.y+.001,bz,
+      ax+dx,timber.max.y+.001,az+dz, bx+dx,timber.max.y+.001,bz+dz,
+    ], 3));
+    geometry.setIndex([0,2,1,1,2,3,2,4,3,3,4,5]);
+    geometry.computeVertexNormals();
+    const sill = mesh(model, geometry, glaze, 0, 0, 0);
+    sill.name = "儿童房 · 过道石材收口";
+    sill.userData.honedStone = true;
+  }
+
   function fitMirror(glass, roomId) {
     const room = layout.rooms.find(room => room.id === roomId);
     if (!glass || !room) return;
@@ -243,7 +269,7 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
   // A real pull has a return to the front and space for the hand beneath it.
   // Attach both feet at the existing drill positions on the saved doors.
   for (const node of names.values()) {
-    if (node.userData.v2_item_id !== "fmwxk3cu817" || !node.isMesh ||
+    if (!["fmwxk3cu817", "fmwxk41uf23"].includes(node.userData.v2_item_id) || !node.isMesh ||
         !(node.userData.name || node.name).includes("短拉手")) continue;
     node.geometry.computeBoundingBox();
     const front = node.geometry.boundingBox.min.z + 0.0105;

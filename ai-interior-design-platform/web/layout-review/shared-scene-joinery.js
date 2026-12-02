@@ -29,7 +29,7 @@ function mapBoard(THREE, mesh, repeatM, directional) {
   mesh.geometry = geometry;
 }
 
-export async function finishJoinery(THREE, model) {
+export async function finishJoinery(THREE, model, wovenFabric) {
   const loader = new THREE.TextureLoader();
   async function finishMaps(prefix) {
     const maps = await Promise.all(['color','normal','roughness'].map(async channel => {
@@ -50,16 +50,36 @@ export async function finishJoinery(THREE, model) {
     color:stoneMaps.map ? 0xfffcf7 : 0xe4ddd3, normalScale:new THREE.Vector2(.22,.22), roughness:.57});
   const lacquer = new THREE.MeshPhysicalMaterial({name:'奶油风 · 杏白缎面烤漆',color:0xe8e1d5,
     roughness:.47, clearcoat:.22, clearcoatRoughness:.36});
+  const upholstery = wovenFabric?.clone() ?? new THREE.MeshStandardMaterial();
+  upholstery.name = '儿童房 · 燕麦织物软包';
+  upholstery.color.setHex(0xd6c4aa);
+  upholstery.roughness = .89;
+  const chairCloth = upholstery.clone();
+  chairCloth.name = '儿童房 · 鼠尾草绿椅面';
+  chairCloth.color.setHex(0xb0bc9e);
   model.updateMatrixWorld(true);
   model.traverseVisible(mesh => {
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
     const name = mesh.userData.name || mesh.name;
     const old = mesh.material.name;
-    if (old === 'V2 furniture · 淡杏橡木' && /木台面|柜体|桌面|书桌|搁板|抽屉|收踢脚|木底座/.test(name) ||
+    if (name === '儿童房 · 圆角床头' || name === '儿童房 · 杏色软包床架') {
+      mesh.material = upholstery;
+      mapBoard(THREE, mesh, .36, false);
+    } else if (old === '儿童房淡杏木' || name === '厨房 · 靠墙放置的浅木砧板') {
+      mesh.material = wood;
+      mapBoard(THREE, mesh, 1.8, true);
+    } else if (name === '儿童房 · 灰蓝靠垫') {
+      mesh.material = chairCloth;
+    } else if (name.startsWith('儿童房 · 书椅') && old === '儿童房浅灰绿棉被') {
+      mesh.material = chairCloth;
+      mapBoard(THREE, mesh, .36, false);
+    } else if (old === '儿童房杏白柜体') {
+      mesh.material = lacquer;
+    } else if (old === 'V2 furniture · 淡杏橡木' && /木台面|柜体|桌面|书桌|搁板|抽屉|收踢脚|木底座/.test(name) ||
         old === 'V2 Cream · Honed ivory limestone' && /lower rounded oak tray|recessed glazing of tray/.test(name)) {
       mesh.material = wood;
       mapBoard(THREE,mesh,1.8,true);
-    } else if (old === 'V2 Cream · Honed ivory limestone' || /V2 橱柜台面 .*slim countertop/.test(name)) {
+    } else if (mesh.userData.honedStone || old === 'V2 Cream · Honed ivory limestone' || /V2 橱柜台面 .*slim countertop/.test(name)) {
       mesh.material = stone;
       mapBoard(THREE,mesh,1.35,false);
     } else if (/^(V2 furniture · 暖白柜门|V2 Cream · Ivory cabinet enamel)$/.test(old)) {

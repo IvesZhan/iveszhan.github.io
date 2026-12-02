@@ -1,6 +1,6 @@
 import { applyGroundContact } from "./shared-scene-floor-occlusion.js";
 
-import { dressSavedBeds } from "./shared-scene-bedding.js?v=room-textiles";
+import { dressSavedBeds } from "./shared-scene-bedding.js?v=jindi-child-kitchen";
 import { finishMasterBedside } from "./shared-scene-master-bedside.js";
 
 async function bedroomOak(THREE) {
