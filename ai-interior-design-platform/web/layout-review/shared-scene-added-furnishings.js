@@ -106,18 +106,23 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     const height = opening.heightM;
     const trimWidth = 0.036;
     const trimDepth = 0.020;
+    // Cover the junction by 3 mm while staying inside the existing jamb width.
+    const overlap = 0.003;
     const lining = new T.Group();
     lining.name = opening.name + " · 杏白门套收边";
     lining.position.set((x0 + x1) / 2, opening.sillM, (z0 + z1) / 2);
     lining.rotation.y = Math.atan2(z0 - z1, x1 - x0);
     model.add(lining);
 
-    const jamb = new T.BoxGeometry(trimWidth, height, trimDepth);
-    const lintel = new T.BoxGeometry(width + 2 * trimWidth, trimWidth, trimDepth);
+    const jambHeight = height - overlap;
+    const jamb = new T.BoxGeometry(trimWidth + overlap, jambHeight, trimDepth);
+    const lintel = new T.BoxGeometry(width + 2 * trimWidth, trimWidth + overlap, trimDepth);
     for (const side of [-1, 1]) {
       const z = side * (wall.thicknessM / 2 + 0.008 - trimDepth / 2);
-      for (const edge of [-1, 1]) mesh(lining, jamb, doorFinish, edge * (width + trimWidth) / 2, height / 2, z);
-      mesh(lining, lintel, doorFinish, 0, height + trimWidth / 2, z);
+      for (const edge of [-1, 1]) {
+        mesh(lining, jamb, doorFinish, edge * (width + trimWidth - overlap) / 2, jambHeight / 2, z);
+      }
+      mesh(lining, lintel, doorFinish, 0, height + (trimWidth - overlap) / 2, z);
     }
   }
   function fitMirror(glass, roomId) {
