@@ -39,8 +39,8 @@ const designReferences = [
   { id: "child-study", roomId: "child", thumbnailLabel: "儿童房书桌", angle: "床、书桌与衣柜", walkView: "child" },
   { id: "hall", angle: "过道与公卫入口" },
   { id: "laundry", angle: "落地窗、洗衣机与晾衣架", walkView: "laundry" },
-  { id: "master-bath", angle: "入口广角 · 干湿区", revision: "bath-overviews" },
-  { id: "public-bath", angle: "入口广角 · 干湿区", revision: "bath-overviews" },
+  { id: "master-bath", angle: "门口视角 · 干湿区", revision: "bath-model-view" },
+  { id: "public-bath", angle: "门口视角 · 干湿区", revision: "bath-model-view" },
 ];
 
 async function readJson(url) {
