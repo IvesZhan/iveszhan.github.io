@@ -12,7 +12,7 @@ const caption = element("caption");
 const angles = element("angle-controls");
 const guideButton = element("guide");
 const fullscreen = element("fullscreen");
-const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json?v=single-cotton", location.href);
+const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json?v=study-framing", location.href);
 const assetUrl = name => new URL(name, manifestUrl).href;
 
 let mode = "preview";

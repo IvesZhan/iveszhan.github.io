@@ -41,10 +41,10 @@
       ],
       "target": [
         4.7,
-        1.22,
+        0.92,
         -3.49
       ],
-      "verticalFov": 54
+      "verticalFov": 64
     },
     {
       "id": "child-from-hall",
