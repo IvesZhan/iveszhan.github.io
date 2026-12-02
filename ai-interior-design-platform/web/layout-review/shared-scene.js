@@ -23,7 +23,7 @@ let nextWaypoint = 0;
 let walkRoom;
 let requestedView;
 const walkViews = new Map();
-const designRevision = "jindi-private-showers";
+const designRevision = "jindi-showers-open";
 const designReferences = [
   { id: "living", angle: "客厅望向餐厅", walkView: "living-to-dining" },
   { id: "sofa", roomId: "living", thumbnailLabel: "沙发与洗晒区", angle: "背墙与窗边通道", walkView: "detail-sofa" },
@@ -37,8 +37,8 @@ const designReferences = [
   { id: "child-study", roomId: "child", thumbnailLabel: "儿童房书桌", angle: "床、书桌与衣柜", walkView: "child" },
   { id: "hall", angle: "过道与公卫入口" },
   { id: "laundry", angle: "落地窗、洗衣机与晾衣架", walkView: "laundry" },
-  { id: "master-bath", angle: "磨砂玻璃淋浴房与干区" },
-  { id: "public-bath", angle: "磨砂玻璃淋浴房与干区" },
+  { id: "master-bath", angle: "磨砂移门半开 · 干湿区" },
+  { id: "public-bath", angle: "磨砂移门半开 · 干湿区" },
 ];
 
 async function readJson(url) {
