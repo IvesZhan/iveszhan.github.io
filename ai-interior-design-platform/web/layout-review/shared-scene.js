@@ -4,7 +4,6 @@ const walkStage = element("walk-stage");
 const walkActions = element("walk-actions");
 const walkStatus = element("walk-status");
 const message = element("message");
-const areaPicker = element("area");
 const previewStage = element("preview-stage");
 const image = element("preview-image");
 const caption = element("caption");
@@ -55,7 +54,6 @@ function setWalkStatus(text) {
 
 function selectArea({ id, label, angle, walkView }) {
   requestedView = walkView ?? `room-${id}`;
-  areaPicker.value = id;
   const description = `${label} · ${angle}`;
   image.alt = `${description}设计参考图`;
   image.src = assetUrl(`design-references/${id}.webp`);
@@ -83,7 +81,7 @@ async function showMode(next) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === next));
   }
   walkStage.hidden = walkActions.hidden = !walk;
-  previewStage.hidden = angles.hidden = element("area-controls").hidden = mode !== "preview";
+  previewStage.hidden = angles.hidden = mode !== "preview";
   const overviewStage = element("overview-stage");
   overviewStage.hidden = mode !== "overview";
   announce();
@@ -253,7 +251,6 @@ async function start() {
     label: bundle.previews.find(room => room.id === reference.id).label,
   }));
   for (const area of areas) {
-    areaPicker.add(new Option(area.label, area.id));
     const button = document.createElement("button");
     const thumbnail = document.createElement("img");
     button.type = "button";
@@ -264,8 +261,6 @@ async function start() {
     button.addEventListener("click", () => selectArea(area));
     angles.append(button);
   }
-  areaPicker.disabled = false;
-  areaPicker.addEventListener("change", () => selectArea(areas.find(area => area.id === areaPicker.value)));
   image.addEventListener("error", () => {
     if (mode === "preview") announce("这张设计参考图暂时无法打开，可切换到其他区域");
   });

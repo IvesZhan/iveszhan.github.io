@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>大成乐府 V3 · 交换空间</title>
-  <link rel="stylesheet" href="./shared-scene.css?v=jindi-design-refs">
+  <link rel="stylesheet" href="./shared-scene.css?v=jindi-thumbnail-nav">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -22,13 +22,7 @@
           <button type="button" data-mode="walk" aria-pressed="false">3D 漫游</button>
           <button type="button" data-mode="overview" aria-pressed="false">3D 鸟瞰</button>
         </div>
-        <div class="view-actions">
-          <label class="area-picker" id="area-controls">
-            区域
-            <span class="area-select"><select id="area" disabled></select></span>
-          </label>
-          <button type="button" id="fullscreen" aria-pressed="false">全屏</button>
-        </div>
+        <button type="button" id="fullscreen" aria-pressed="false">全屏</button>
       </header>
       <div class="stage">
         <div id="walk-stage" hidden></div>
@@ -52,6 +46,6 @@
       <p id="message" role="status">正在打开方案…</p>
     </section>
   </main>
-  <script type="module" src="./shared-scene.js?v=jindi-design-refs"></script>
+  <script type="module" src="./shared-scene.js?v=jindi-thumbnail-nav"></script>
 </body>
 </html>
