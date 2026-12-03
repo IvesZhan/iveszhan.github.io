@@ -12,7 +12,7 @@ const caption = element("caption");
 const angles = element("angle-controls");
 const guideButton = element("guide");
 const fullscreen = element("fullscreen");
-const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json?v=study-framing", location.href);
+const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json?v=responsive-lighting", location.href);
 const assetUrl = name => new URL(name, manifestUrl).href;
 
 let mode = "preview";
@@ -139,7 +139,7 @@ async function loadWalk() {
 }
 
 async function mountWalk() {
-  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=riverbank-textiles");
+  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=responsive-lighting");
   walkStatus.textContent = "正在载入 3D 场景…";
   for (const button of document.querySelectorAll("[data-move]")) button.disabled = true;
   const [layout, irradiance] = await Promise.all([
@@ -277,10 +277,15 @@ async function start() {
     const area = areas.find(area => area.id === viewId);
     requestedView = area?.walkView ?? room?.angles.find(matchesView)?.walkView ?? viewId ?? undefined;
     await showMode("walk");
+  } else if (new URLSearchParams(location.search).get("mode") === "overview") {
+    await showMode("overview");
   }
 }
 
-start().catch(error => {
+if (window.self === window.top) {
+  const { benchmarkSchemeUrl } = await import("../benchmark-scheme.js");
+  location.replace(benchmarkSchemeUrl(new URL(location.href)));
+} else start().catch(error => {
   announce(error.message || "方案暂时无法打开");
   console.error(error);
 });

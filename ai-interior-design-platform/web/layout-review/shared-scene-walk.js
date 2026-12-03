@@ -5,10 +5,11 @@ import { createWalkNavigation } from "./walk-navigation.js?v=bath-walk";
 import { planWalkRoute } from "./walk-route.js";
 import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=study-contact";
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js?v=study-contact";
-import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js";
+import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js?v=responsive-lighting";
 import { addLivingDetails } from "./shared-scene-living-details.js?v=riverbank-textiles";
 import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=wall-shower";
-import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js";
+import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js?v=responsive-lighting";
+import { loadBakedLighting } from "./shared-scene-baked-light.js";
 
 const directionKeys = new Map([
   ["KeyW", "forward"], ["ArrowUp", "forward"],
@@ -216,7 +217,10 @@ export async function mountSharedSceneWalk(container, {
     throw new Error("漫游门扇和保存的门洞无法对应。");
   }
   const initial = selectInitialPose(scene, navigation, initialPose);
-  const model = (await new GLTFLoader().loadAsync(modelUrl)).scene;
+  const [gltf, baked] = await Promise.all([
+    new GLTFLoader().loadAsync(modelUrl), loadBakedLighting(walkPresentation?.bakedLighting, modelUrl),
+  ]);
+  const model = gltf.scene;
   // The finish pass can reposition luminaires; preserve the loaded bundle for remounts.
   const lightField = irradiance?.roomEmitters ? { ...irradiance, roomEmitters: irradiance.roomEmitters.map((light) => ({ ...light })) } : irradiance;
   let visuals;
@@ -228,6 +232,7 @@ export async function mountSharedSceneWalk(container, {
     renderer = new THREE.WebGLRenderer({ antialias: true });
   } catch (error) {
     disposeModel(model);
+    baked.floor?.dispose();
     throw error;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
@@ -240,13 +245,13 @@ export async function mountSharedSceneWalk(container, {
   for (const [id, visual] of visuals) visual.setOpen(navigation.doorLeaf(id).open);
   const cream = model.userData.livingDetails === "jindi-v2-cream";
   const probe = walkPresentation?.specularProbe;
-  const roomSpecular = cream && probe ? prepareRoomSpecular(renderer, world, model, scene, navigation, probe.bounds) : null;
+  const roomSpecular = cream && probe ? prepareRoomSpecular(renderer, world, model, scene, navigation, probe.bounds, baked.reflectionAt) : null;
   const indirect = attachSharedSceneIrradiance(model, scene, lightField, walkPresentation?.livingDetails?.openRoomIds);
   let floorOcclusion;
   if (cream) {
     const { minX, minZ, maxX, maxZ } = getLayoutBounds(scene);
     const floorBounds = [minX, minZ, maxX, maxZ];
-    floorOcclusion = bakeFloorOcclusion(renderer, model, floorBounds, scene, indirect?.borrowedAperture, indirect?.ceilingLight);
+    floorOcclusion = baked.floor ? {texture: baked.floor, dispose: () => baked.floor.dispose()} : bakeFloorOcclusion(renderer, model, floorBounds, scene, indirect?.borrowedAperture, indirect?.ceilingLight);
     if (floorOcclusion) model.traverseVisible(({ material }) => {
       for (const entry of [].concat(material || [])) {
         const ground = entry.userData.floorOcclusion;
@@ -262,14 +267,14 @@ export async function mountSharedSceneWalk(container, {
   if (washer && probe) {
     const distance = washer.depthM / 2 + 0.35;
     laundrySpecular = createSharedSpecularProbe({
-      renderer, world, model, intensity: 0.88,
+      renderer, world, model, reflectionAt: baked.reflectionAt, intensity: 0.88,
       position: [washer.center[0] - Math.sin(washer.rotationRad) * distance,
         washer.bottomM + washer.heightM * 0.69, washer.center[1] + Math.cos(washer.rotationRad) * distance],
       materialFilter: material => material.userData.applianceFinish,
     });
   }
   const specular = probe && createSharedSpecularProbe({
-    renderer, world, model, position: probe.position, bounds: probe.bounds,
+    renderer, world, model, reflectionAt: baked.reflectionAt, position: probe.position, bounds: probe.bounds,
     materialFilter: material => !roomSpecular?.reserved.has(material),
   });
   const canRenderReflection = renderer.extensions.has("EXT_color_buffer_float") ||
@@ -277,6 +282,15 @@ export async function mountSharedSceneWalk(container, {
   const floorReflection = canRenderReflection ? createSharedFloorReflection(model) : null;
   const camera = new THREE.PerspectiveCamera(initial.fieldOfView, 1, 0.025, 525);
   camera.rotation.order = "YXZ";
+
+  // Bind the prefiltered room maps before compiling. Entering a doorway then
+  // needs neither a six-face render nor a second set of shader permutations.
+  if (roomSpecular && baked.reflectionAt) {
+    for (const roomId of roomSpecular.roomIds) roomSpecular.ensure(roomId);
+  }
+  onStatus?.("正在准备漫游材质…");
+  await floorReflection?.prepare(renderer, world, camera);
+  await renderer.compileAsync(world, camera);
 
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
@@ -309,7 +323,7 @@ export async function mountSharedSceneWalk(container, {
     if (next === roomId) return;
     roomId = next;
     onRoomChange?.(roomId, room);
-    if (roomSpecular && window.requestIdleCallback) {
+    if (roomSpecular && !baked.reflectionAt && window.requestIdleCallback) {
       window.cancelIdleCallback(idleProbe);
       const adjacent = new Set(scene.openings.filter(opening => opening.kind==="door" && opening.roomIds.includes(next))
         .flatMap(opening => opening.roomIds.filter(id => id!==next)));
@@ -331,10 +345,15 @@ export async function mountSharedSceneWalk(container, {
     renderer.render(world, camera);
   }
 
+  let lastWidth, lastHeight;
   function resize() {
+    const wasVisible = visible;
     const { clientWidth: width, clientHeight: height } = container;
     visible = width > 0 && height > 0;
     if (!visible) return;
+    if (width === lastWidth && height === lastHeight && wasVisible) return;
+    lastWidth = width;
+    lastHeight = height;
     renderer.setSize(width, height, false);
     floorReflection?.resize(width, height);
     camera.aspect = width / height;

@@ -98,6 +98,16 @@ export function createSharedFloorReflection(model) {
   }
 
   return {
+    async prepare(renderer, world, camera) {
+      // Offscreen passes have a linear output shader, distinct from the canvas.
+      const previous = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      try {
+        await renderer.compileAsync(world, camera);
+      } finally {
+        renderer.setRenderTarget(previous);
+      }
+    },
     suppress() {
       visible.value = 0;
     },

@@ -103,7 +103,7 @@ function captureRadiance(renderer, world, position, size) {
  * Optional bounds use [minX, minZ, maxX, maxZ] in scene meters.
  */
 export function createSharedSpecularProbe({ renderer, world, model, position, intensity = 0.72, bounds,
-  materialFilter, receivers, size = resolution }) {
+  materialFilter, receivers, reflectionAt, size = resolution }) {
   if (specularOnlyLightsEnd === lightsEnd ||
       !Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite) ||
       !Number.isFinite(intensity) || intensity <= 0 || renderer.xr.isPresenting ||
@@ -124,7 +124,8 @@ export function createSharedSpecularProbe({ renderer, world, model, position, in
 
   let target;
   try {
-    target = captureRadiance(renderer, world, position, size);
+    const baked = reflectionAt?.(position);
+    target = baked ? {texture: baked, dispose: () => baked.dispose()} : captureRadiance(renderer, world, position, size);
   } catch {
     return null;
   }
@@ -185,7 +186,7 @@ export function createSharedSpecularProbe({ renderer, world, model, position, in
 
 // Split reflective finishes by room before the irradiance and shadow shaders
 // bind to them. An identical tap mesh in two bathrooms needs two environments.
-export function prepareRoomSpecular(renderer, world, model, scene, navigation, publicBounds) {
+export function prepareRoomSpecular(renderer, world, model, scene, navigation, publicBounds, reflectionAt) {
   if (!publicBounds || renderer.getContext().isContextLost() ||
       !(renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"))) return null;
   const rooms = new Map();
@@ -240,12 +241,13 @@ export function prepareRoomSpecular(renderer, world, model, scene, navigation, p
   const captures = new Map();
   return {
     reserved,
+    roomIds: rooms.keys(),
     ensure(roomId, beforeCapture) {
       const room = rooms.get(roomId);
       if (!room?.finishes.size || captures.has(roomId)) return;
       beforeCapture?.();
       const result = createSharedSpecularProbe({renderer,world,model,position:room.position,size:64,
-        receivers:new Set(room.finishes.values()), intensity:.80});
+        receivers:new Set(room.finishes.values()), reflectionAt, intensity:.80});
       if (result) result.texture.name = "室内环境反射 · "+roomId;
       captures.set(roomId,result);
     },

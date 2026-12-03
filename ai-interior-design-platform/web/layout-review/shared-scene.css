@@ -19,8 +19,8 @@ button[aria-pressed="true"] { color: #225d45; background: #e0efe4; border-color:
 :focus-visible { outline: 2px solid #458568; outline-offset: 2px; }
 .stage { position: relative; height: clamp(290px, 67dvh, 800px); background: #edeae3; }
 .stage > * { position: absolute; inset: 0; margin: 0; overflow: hidden; }
-#preview-stage { display: grid; place-items: center; }
-#preview-image { width: 100%; height: 100%; object-fit: contain; }
+#preview-stage { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
+#preview-image { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
 #caption { position: absolute; bottom: 10px; left: 12px; border-radius: 5px; padding: 4px 8px; background: #fcfdf9; font-size: 12px; }
 #walk-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .angle-strip, .walk-actions { min-height: 48px; padding: 8px 12px; }

@@ -20,7 +20,7 @@ try {
   const response = await fetch("../assets/projects/jindi-v2-walk/layout.json", { cache: "no-cache" });
   if (!response.ok) throw new Error("户型暂时无法载入。");
   const source = await response.json();
-  mountFloorplanStudio(holder, { source, styleId: "cream", readOnly: true, initialMode: "2d",
+  mountFloorplanStudio(holder, { source, styleId: "cream", readOnly: true, initialMode: new URLSearchParams(location.search).get("mode") === "3d" ? "3d" : "2d",
     onError: (error) => { notice.hidden = false; notice.textContent = error.message; } });
   notice.hidden = true;
 } catch (error) {

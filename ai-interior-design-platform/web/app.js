@@ -1,3 +1,4 @@
+import { benchmarkProjectId, benchmarkVersionId, benchmarkSchemeUrl } from "./benchmark-scheme.js";
 import { APP_CONFIG } from "./config.js?v=studio-version-save";
 import { loadLayoutScene, toFloorPlan } from "./layout-review/scene.js?v=studio-version-save";
 import { createVrBackgroundMusic } from "./vr-background-music.js";
@@ -8,7 +9,6 @@ const vrPreviewSamples = 8;
 const vrPreviewPanoramaWidth = 4096;
 const vrPreviewPanoramaHeight = 2048;
 const showCreateCardInCaseLibrary = true;
-const benchmarkProjectId = "rt-9130433aaa4e4d669c901915200a079c";
 const completePresentation = "jindi-cream";
 const staticPanoramaTemplateManifests = [
   {
@@ -4165,6 +4165,9 @@ function openRequestedRealtimeProject() {
     if (requireRealtimeLogin(open)) open();
     return;
   }
+  if (projectId === benchmarkProjectId && versionId === benchmarkVersionId && !query.has("view")) {
+    return openRealtimeProject(projectId, versionId, { allowPublished: true }).catch(showRealtimeProjectError);
+  }
   if (!projectId) return;
   if (!/^rt-[a-f0-9]{32}$/.test(projectId) || (versionId && !/^rv-[a-f0-9]{32}$/.test(versionId))) {
     showRealtimeProjectError(new Error("找不到该方案，请从方案库打开 3D 版本。"));
@@ -4187,15 +4190,39 @@ function showRealtimeProjectError(error) {
   message.setAttribute("role", "status");
   message.textContent = error.message || "无法打开实时方案。";
   sampleList.querySelector(".realtime-list-notice")?.remove();
-  sampleList.prepend(message);
+  const firstCard = sampleList.querySelector(".add-project-card");
+  if (firstCard) firstCard.after(message);
+  else sampleList.prepend(message);
   setTab("samples");
 }
 
-async function openRealtimeProject(projectId, versionId = null) {
-  const attempt = ++realtimeLoadSequence;
+async function openRealtimeProject(projectId, versionId = null, { allowPublished = false } = {}) {
+  let attempt = ++realtimeLoadSequence;
   const path = `/realtime-projects/${projectId}`;
   try {
-    const record = await realtimeApi(path);
+    let record;
+    if (!allowPublished || sessionStorage.getItem(REALTIME_SESSION_KEY)) {
+      try {
+        record = await realtimeApi(path);
+      } catch (error) {
+        if (!allowPublished || ![401, 403, 404].includes(error.status)) throw error;
+        // Expiring this session invalidates the private request before the public fallback.
+        if (error.status === 401 && activeTab === "opening-scheme" && realtimeLoadSequence === attempt + 1) {
+          attempt = realtimeLoadSequence;
+        }
+      }
+    }
+    if (!record) {
+      const response = await fetch("./assets/projects/jindi-v2-walk/layout.json");
+      if (!response.ok) throw new Error("暂时无法读取完整方案的户型图。");
+      const layout = await response.json();
+      if (attempt !== realtimeLoadSequence) return;
+      return showRealtimeProject({
+        project: { id: benchmarkProjectId, title: "金地大成乐府" },
+        version: { id: benchmarkVersionId, number: 3, styleId: "cream", presentation: completePresentation,
+          createdAt: "2026-12-01T19:30:33.269Z", layout }, published: true,
+      });
+    }
     if (attempt !== realtimeLoadSequence) return;
     if (versionId && record.version.id !== versionId) {
       record.version = (await realtimeApi(`${path}/versions/${versionId}`)).version;
@@ -4234,7 +4261,7 @@ function alignJindiPreviewWestWall(layout) {
   };
 }
 
-function showRealtimeProject({ project, version, versions = [version] }) {
+function showRealtimeProject({ project, version, versions = [version], published = false }) {
   const layout = loadLayoutScene(version.layout);
   const floorPlan = toFloorPlan(layout);
   const complete = version.presentation === completePresentation;
@@ -4255,9 +4282,9 @@ function showRealtimeProject({ project, version, versions = [version] }) {
     floorPlanImage: createFloorPlanImage(floorPlanForPreview, `${project.title}户型图`, { fitDrawing: complete }),
     phase: "review", delivery: "3D 布局预览", area: `约 ${area.toLocaleString("zh-CN", { maximumFractionDigits: 1 })} m²`, realtime: true,
     rooms, initialScenes: rooms, plannedScenes: rooms, versions: rtVersions,
-    activeVersionId: version.id, adjustments: [],
+    activeVersionId: version.id, adjustments: [], published,
   };
-  realtimeProjects = [project, ...realtimeProjects.filter((entry) => entry.id !== project.id)];
+  if (!published) realtimeProjects = [project, ...realtimeProjects.filter((entry) => entry.id !== project.id)];
   availableSamples = [sample, ...availableSamples.filter((entry) => entry.id !== sample.id)];
   activeSampleId = sample.id;
   activeRoomId = rooms[0]?.id || "";
@@ -4266,8 +4293,11 @@ function showRealtimeProject({ project, version, versions = [version] }) {
   renderScheme();
   setSchemePane("preview");
   setTab("scheme-detail");
-  const url = new URL(window.location.pathname, window.location.origin);
-  url.search = new URLSearchParams({ project: project.id, version: version.id }).toString();
+  const current = new URL(location.href);
+  const sameVersion = current.searchParams.get("project") === project.id && current.searchParams.get("version") === version.id;
+  const url = sameVersion && complete ? benchmarkSchemeUrl(current) : new URL(window.location.pathname, window.location.origin);
+  url.searchParams.set("project", project.id);
+  url.searchParams.set("version", version.id);
   window.history.replaceState(null, "", url);
 }
 
@@ -4394,9 +4424,9 @@ function realtimeVersionPath(sample, version) {
 }
 
 function renderRealtimeExtras(sample, version) {
-  realtimeExtras.hidden = !sample.realtime;
+  realtimeExtras.hidden = !sample.realtime || sample.published;
   realtimeExtras.replaceChildren();
-  if (!sample.realtime) return;
+  if (realtimeExtras.hidden) return;
   const designSummary = createRealtimeDesignSummary(version.design, version.layoutScene, version.brief, version.revision);
   if (designSummary) realtimeExtras.append(designSummary);
   const details = document.createElement("details");
@@ -5735,7 +5765,7 @@ function isDesignerTab(tab) {
 function renderSampleList() {
   closeRealtimeProjectMenu();
   const benchmark = document.querySelector("#benchmark-card").content;
-  const cards = realtimeProjects.some(project => project.id === benchmarkProjectId) ? [] : [benchmark.cloneNode(true)];
+  const cards = [];
 
   if (showCreateCardInCaseLibrary && canUseDesignerWorkspace) {
     const addButton = document.createElement("button");
@@ -5761,6 +5791,11 @@ function renderSampleList() {
     cards.push(addButton);
   }
 
+  if (!realtimeProjects.some(project => project.id === benchmarkProjectId)) {
+    const card = benchmark.cloneNode(true);
+    card.querySelector("a").href = benchmarkSchemeUrl();
+    cards.push(card);
+  }
   for (const project of realtimeProjects) {
     const shell = document.createElement("div");
     shell.className = "project-card-shell";
@@ -5966,11 +6001,19 @@ function renderScheme() {
   renderRealtimeExtras(sample, activeVersion);
   const canEditRealtime = realtime && canUseDesignerWorkspace && Boolean(activeVersion?.layoutScene);
   realtimeEditorEntry.hidden = !canEditRealtime;
-  if (canEditRealtime) realtimeEditorLink.href = makeRealtimeStudioUrl(sample.id, activeVersion.id);
+  if (canEditRealtime) realtimeEditorLink.href = sample.published
+    ? "./layout-review/shared-scene-workbench.html?mode=3d" : makeRealtimeStudioUrl(sample.id, activeVersion.id);
   else realtimeEditorLink.removeAttribute("href");
   const refinementLink = realtimeEditorEntry.querySelector("[data-apply-refinement]");
   refinementLink.hidden = !canEditRealtime;
-  if (canEditRealtime) refinementLink.href = makeRefinementUrl(sample.id, activeVersion.id);
+  if (canEditRealtime) {
+    const link = new URL(makeRefinementUrl(sample.id, activeVersion.id));
+    if (sample.published && !sessionStorage.getItem(REALTIME_SESSION_KEY)) {
+      const login = benchmarkSchemeUrl();
+      login.searchParams.set("view", "refinement");
+      refinementLink.href = login.href;
+    } else refinementLink.href = link.href;
+  }
   else refinementLink.removeAttribute("href");
 
   renderSceneTabs(detailRoomTabs, realtime || previewVrAvailable ? [] : scenes, activeRoomId, (sceneId) => {
@@ -6002,7 +6045,14 @@ function syncRealtimeSchemePreview() {
     frame.className = "whole-home-presentation";
     frame.title = "金地大成乐府全屋效果图与 3D 漫游";
     frame.allowFullscreen = true;
-    frame.src = "./layout-review/shared-scene.html?v=riverbank-textiles";
+    const viewerUrl = new URL("./layout-review/shared-scene.html?v=responsive-lighting", location.href);
+    const page = new URL(location.href);
+    if (page.searchParams.get("project") === sample.id && page.searchParams.get("version") === version.id) {
+      const mode = page.searchParams.get("mode");
+      if (mode === "walk" || mode === "overview") viewerUrl.searchParams.set("mode", mode);
+      viewerUrl.hash = page.hash;
+    }
+    frame.src = viewerUrl.href;
     realtimePreviewImage.append(frame);
     return;
   }
@@ -7675,6 +7725,7 @@ function renderVersionPane(sample) {
     }
     card.append(label, title, summary);
     card.addEventListener("click", () => {
+      if (sample.published) { setSchemePane("preview"); return; }
       if (sample.realtime) { openRealtimeProject(sample.id, version.id).catch(showRealtimeProjectError); return; }
       sample.activeVersionId = version.id;
       selectedProjectVersions.set(sample.id, version.id);

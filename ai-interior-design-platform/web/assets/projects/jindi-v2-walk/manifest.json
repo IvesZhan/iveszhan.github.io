@@ -621,6 +621,10 @@
         "entry"
       ]
     },
+    "bakedLighting": {
+      "floorContact": "lighting/floor-contact.png",
+      "reflections": "lighting/room-reflections.f16.gz"
+    },
     "specularProbe": {
       "position": [
         10.1,
