@@ -13,3 +13,9 @@
 .refinement-image button, .refinement-image a { width: fit-content; padding: 4px 0; font-size: 13px; font-weight: 650; color: #376450; border: none; background: transparent; cursor: pointer; }
 .refinement-image-actions { display: flex; flex-wrap: wrap; gap: 16px; }
 .refinement-image [hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .refinement-image summary { min-height: 44px; }
+  .refinement-image-actions :is(button, a) { display: inline-flex; align-items: center; min-height: 44px; }
+  .refinement-image-actions [hidden] { display: none; }
+}

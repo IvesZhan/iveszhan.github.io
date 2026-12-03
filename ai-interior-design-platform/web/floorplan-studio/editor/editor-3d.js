@@ -1195,7 +1195,7 @@ async function enter(immediate = false){
   stage.classList.remove('animating');
 }
 async function exit(){
-  if (opt.mode === 'walk'){ walkCtl.unlock(); stopTouchWalk(); $('#hint3d').textContent = HINT_ORBIT; $('#walkOverlay').style.display = 'none'; $('#cross').style.display = 'none';
+  if (opt.mode === 'walk'){ walkCtl.unlock(); stopTouchWalk(); $('#hint3d').textContent = HINT_ORBIT(); $('#walkOverlay').style.display = 'none'; $('#cross').style.display = 'none';
     const dir = new THREE.Vector3(); camera.getWorldDirection(dir); orbit.target.copy(camera.position).addScaledVector(dir, 3).setY(0); opt.mode = 'orbit'; syncModeBtns(); applyLight(); }
   camera.fov = FOV; camera.updateProjectionMatrix();
   fly = null; orbit.enabled = false; showLabels(false); stage.classList.add('animating');
@@ -1260,8 +1260,8 @@ function updateSel(){
 
 /* ======================= 漫游 ======================= */
 // 触屏漫游：左下虚拟摇杆移动，在画面上拖动转向（iPad 不支持鼠标指针锁定）
-const HINT_ORBIT = () => COARSE ? tr('单指旋转 · 双指缩放 / 平移 · 点选家具后可拖动摆放 · 点门开关', '1 finger orbits · 2 fingers zoom / pan · select furniture to drag it · tap doors to open')
-  : tr('左键旋转 · 右键平移 · 滚轮缩放 · 选中家具后拖动可摆放 · 点击门开关', 'Left-drag orbits · right-drag pans · scroll zooms · select furniture to drag it · click doors to open');
+const HINT_ORBIT = () => COARSE ? tr('单指旋转 · 双指缩放或平移 · 选中再拖家具 · 点门开关', 'Drag to orbit · pinch or pan · select furniture to move it · tap doors')
+  : tr('左键旋转 · 右键平移 · 滚轮缩放 · 选中再拖家具 · 点门开关', 'Left-drag to orbit · right-drag to pan · scroll to zoom · select furniture to move it · click doors');
 const HINT_TOUCHWALK = () => tr('左下摇杆移动 · 拖动画面转向 · 点门开关', 'Joystick moves · drag to look · tap doors to open');
 const HINT_WALK = () => tr('WASD 移动 · 鼠标转向 · Shift 快走 · E 开关门 · Esc 暂停', 'WASD moves · mouse looks · Shift runs · E opens doors · Esc pauses');
 function syncHint3d(){ $('#hint3d').textContent = opt.mode === 'orbit' ? HINT_ORBIT() : touchWalk ? HINT_TOUCHWALK() : HINT_WALK(); }
@@ -1282,17 +1282,21 @@ function stopTouchWalk(){
   $('#joy').style.display = 'none'; $('#walkExit').style.display = 'none';
 }
 function bindJoystick(){
-  const el = $('#joy'), knob = $('#joy i'), R = 50;
+  const el = $('#joy'), knob = $('#joy i');
   const upd = e => {
     const r = el.getBoundingClientRect();
+    const R = Math.max(1, (r.width - knob.offsetWidth) / 2);
     let dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2);
     const L = Math.hypot(dx, dy); if (L > R){ dx *= R/L; dy *= R/L; }
     joy.x = dx/R; joy.y = dy/R; knob.style.transform = `translate(${dx}px,${dy}px)`;
   };
-  el.addEventListener('pointerdown', e => { e.preventDefault(); joy.id = e.pointerId; el.setPointerCapture(e.pointerId); upd(e); });
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || joy.id !== null) return;
+    e.preventDefault(); joy.id = e.pointerId; el.setPointerCapture(e.pointerId); upd(e);
+  });
   el.addEventListener('pointermove', e => { if (e.pointerId === joy.id) upd(e); });
   const end = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
-  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(event, end);
 }
 function setMode(m, roomId){
   if (!active || anim) return;

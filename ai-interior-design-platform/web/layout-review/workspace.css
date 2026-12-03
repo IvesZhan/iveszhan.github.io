@@ -893,8 +893,12 @@
   .layout-view-toggle .layout-action,
   .layout-tool-secondary .layout-action,
   .layout-report-filter .layout-action {
-    min-height: 42px;
+    min-height: 44px;
   }
+
+  .layout-edit-panel .layout-picker, .layout-field input { min-height: 44px; }
+  .layout-picker, .layout-field input { font-size: 16px; }
+  .layout-report-filter { flex-wrap: wrap; }
 
   .layout-footer-actions .layout-action-primary {
     order: -1;

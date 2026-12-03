@@ -239,10 +239,53 @@
   .studio-workspace-stage .floorplan-studio-actions { row-gap: 4px; }
 }
 
-.studio-workspace-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; flex-shrink: 0; }
-.studio-workspace-actions [data-studio-refine] { color: #28503e; background: #e8f1e8; border-color: #b4cbb9; }
+.studio-workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+.studio-workspace-actions:empty { display: none; }
+.studio-workspace-actions .layout-action { white-space: nowrap; }
 @media (max-width: 580px) {
-  .studio-workspace-header { flex-wrap: wrap; gap: 2px 8px; }
-  .studio-workspace-identity { flex: 1; }
-  .studio-workspace-actions { gap: 6px; }
+  .studio-workspace-page { --workspace-edge: 8px; }
+  .studio-workspace-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .studio-workspace-back {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+    font-size: 20px;
+  }
+  .studio-workspace-back-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .studio-workspace-identity { display: block; }
+  .studio-workspace-identity h1,
+  .studio-workspace-version { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .studio-workspace-version:not(:empty) { display: block; }
+  .studio-workspace-actions { flex-wrap: nowrap; gap: 4px; }
+  .studio-workspace-actions .layout-action { min-width: 44px; padding-inline: 8px; }
+  .studio-workspace-actions .floorplan-studio-share-detail { display: none; }
+}
+
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .studio-workspace-page :is(.studio-workspace-back, .layout-action) { min-height: 44px; }
+  .studio-workspace-stage > .floorplan-studio {
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .studio-workspace-stage .floorplan-studio-actions { gap: 4px 6px; }
+  .studio-workspace-stage .layout-workbench { --review-stage-height: clamp(245px, 48dvh, 450px); }
+  .studio-share-link { font-size: 16px; min-height: 44px; max-width: calc(100% - 24px); }
 }

@@ -1,19 +1,5 @@
 import * as THREE from "./vendor/three.module.min.js";
-
-const finishes = {
-  cream: [0xf4e8d6, 0xc39770, 0xe4d5bf, 0xd8cfc0],
-  modern: [0xeeeae2, 0xae8e71, 0xcec8b8, 0x645b51],
-  wood: [0xeee4d5, 0xae7d52, 0xd3bfa8, 0x71573d],
-  wabi_sabi: [0xe6dac7, 0xab8b71, 0xc2b39e, 0x756556],
-  vintage: [0xece4d2, 0x9e6e4a, 0xd0b990, 0x604733],
-  modern_luxury: [0xf1eee6, 0xb3a28b, 0xd8d4c7, 0x655548],
-  italian: [0xe6e2d9, 0x9b816b, 0xbab0a3, 0x554b42],
-  new_chinese: [0xf1e8d8, 0x8e6547, 0xd9ccbc, 0x654a3b],
-  french: [0xf5eee3, 0xc29b75, 0xd8cbb7, 0x84735a],
-  scandinavian: [0xf4f0e6, 0xc5a176, 0xded8c9, 0x716451],
-  industrial: [0xded9cf, 0x886f5b, 0xb1ada4, 0x4f4e49],
-  american: [0xece1d2, 0xac7b59, 0xd2c2ad, 0x735846],
-};
+import { stylePalettes } from "./style-palettes.js";
 
 function swatch(color) {
   const canvas = document.createElement("canvas");
@@ -33,7 +19,7 @@ function materialTint(color, strength) {
 export function createWalkAppearance(styleId, onChanged, { visualProfile, collection } = {}) {
   const cream = styleId === "cream";
   const v6 = cream && visualProfile === "cream-v6";
-  const palette = collection ? [0xf3ece2, 0xbfa98c, 0xeae2d5, 0xd5cbbb] : v6 ? [0xf5d9bb, 0xca9e73, 0xddc5ab, 0xd2bfaa] : (finishes[styleId] || finishes.cream);
+  const palette = collection ? [0xf3ece2, 0xbfa98c, 0xeae2d5, 0xd5cbbb] : v6 ? [0xf5d9bb, 0xca9e73, 0xddc5ab, 0xd2bfaa] : (stylePalettes[styleId] || stylePalettes.cream);
   const [wall, wood, tile, trim] = palette;
   const loader = new THREE.ImageLoader();
   const textures = [];

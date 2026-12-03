@@ -6,20 +6,20 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#fbfbf6" />
     <title>3D 设计工作台 · 交换空间</title>
-    <link rel="stylesheet" href="./styles.css?v=studio-workspace" />
-    <link rel="stylesheet" href="./layout-review/workspace.css?v=cream-v7" />
-    <link rel="stylesheet" href="./studio-workspace.css?v=manual-refinement" />
+    <link rel="stylesheet" href="./styles.css?v=mobile-v1" />
+    <link rel="stylesheet" href="./layout-review/workspace.css?v=mobile-v1" />
+    <link rel="stylesheet" href="./studio-workspace.css?v=studio-mobile-compact" />
   </head>
   <body class="studio-workspace-page">
     <header class="studio-workspace-header">
-      <a class="studio-workspace-back" data-studio-back><span aria-hidden="true">←</span> 返回方案</a>
+      <a class="studio-workspace-back" data-studio-back>
+        <span aria-hidden="true">←</span><span class="studio-workspace-back-label">返回方案</span>
+      </a>
       <div class="studio-workspace-identity">
         <h1 data-studio-title>3D 设计工作台</h1>
         <span class="studio-workspace-version" data-studio-version></span>
       </div>
-      <div class="studio-workspace-actions">
-        <button type="button" class="layout-action" data-studio-refine hidden>申请精修出图</button>
-      </div>
+      <div class="studio-workspace-actions" data-studio-actions></div>
     </header>
     <p class="studio-workspace-status" data-studio-status role="status" aria-atomic="true">正在打开 3D 工作台…</p>
     <main class="studio-workspace-stage" data-studio-stage aria-label="3D 设计工作区"></main>
@@ -43,6 +43,6 @@
         </div>
       </form>
     </dialog>
-    <script type="module" src="./studio-workspace.js?v=scheme-entry-2"></script>
+    <script type="module" src="./studio-workspace.js?v=studio-mobile-compact"></script>
   </body>
 </html>

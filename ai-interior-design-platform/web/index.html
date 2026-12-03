@@ -2,15 +2,15 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <title>交换空间设计平台</title>
     <meta
       name="description"
       content="交换空间设计平台，用于管理、生成和交付家装空间方案。"
     />
-    <link rel="stylesheet" href="./styles.css?v=account-registration" />
-    <link rel="stylesheet" href="./layout-review/workspace.css?v=cream-v7" />
+    <link rel="stylesheet" href="./styles.css?v=mobile-plan-upload" />
+    <link rel="stylesheet" href="./layout-review/workspace.css?v=mobile-v1" />
   </head>
   <body data-role="client">
     <header class="app-header">
@@ -22,7 +22,7 @@
         </span>
       </a>
       <nav class="app-nav" aria-label="工作台导航">
-        <span class="app-nav-combo" data-nav-group aria-label="案例库与新方案">
+        <span class="app-nav-combo" data-nav-group aria-label="方案入口">
           <button class="app-nav-case is-active" type="button" data-go-tab="samples">案例库</button>
           <button class="app-nav-add" type="button" data-go-tab="platform" data-designer-only aria-label="新方案">
             <span class="app-nav-create-icon" aria-hidden="true">
@@ -31,6 +31,7 @@
                 <path d="M14.5 3.5l.45 1.15 1.15.45-1.15.45-.45 1.15-.45-1.15-1.15-.45 1.15-.45.45-1.15Z" />
               </svg>
             </span>
+            <span class="app-nav-create-label">新方案</span>
           </button>
         </span>
         <button type="button" data-go-tab="style-library">风格库</button>
@@ -80,6 +81,20 @@
     <dialog class="scheme-refinement-dialog" data-refinement-dialog aria-label="申请精修出图">
       <form method="dialog"><button type="submit" class="login-dialog-close" aria-label="关闭精修申请">×</button></form>
       <iframe title="当前方案的精修申请"></iframe>
+    </dialog>
+
+    <dialog id="planStyleDialog" class="version-plan-dialog" data-version-plan-dialog aria-labelledby="versionPlanTitle">
+      <form method="dialog">
+        <header class="version-plan-head">
+          <h2 id="versionPlanTitle">新方案</h2>
+          <p data-version-plan-description>沿用项目的原始户型，选择这次的设计风格。</p>
+        </header>
+        <div class="version-plan-options" role="radiogroup" aria-label="设计风格" data-version-plan-options></div>
+        <div class="version-plan-actions">
+          <button type="submit" class="ghost-action" value="cancel">取消</button>
+          <button type="submit" class="primary-action" data-version-plan-confirm disabled>创建并编辑</button>
+        </div>
+      </form>
     </dialog>
 
     <template id="caseFeedbackTemplate">
@@ -320,12 +335,12 @@
         aria-label="设计师导入生成"
       >
         <div class="import-workflow workbench-workflow input-steps" aria-label="新增方案输入步骤">
-          <section class="workflow-section style-section workbench-style" aria-label="奶油风设计">
+          <section class="workflow-section style-section workbench-style" aria-label="设计风格">
             <div class="workflow-section-head"><strong>设计风格</strong></div>
-            <figure class="new-plan-style">
-              <img src="./assets/style-covers/cream.jpg" alt="杏白色客厅与浅色织物搭配" />
-              <figcaption><strong>奶油风</strong><small>杏白墙面、柔和窗光与浅色织物</small></figcaption>
-            </figure>
+            <button type="button" class="new-plan-style" data-new-plan-style aria-haspopup="dialog" aria-controls="planStyleDialog">
+              <img src="./assets/style-covers/cream.jpg" alt="" />
+              <span class="new-plan-style-caption"><strong>现代奶油风</strong><small>更换风格 <span aria-hidden="true">›</span></small></span>
+            </button>
             <label class="idea-field">
               <span>设计想法</span>
               <textarea data-design-idea rows="4" placeholder="例如：客厅沙发 2.4 米 × 90 厘米，餐厅用直径 1.15 米的四人圆桌。"></textarea>
@@ -334,7 +349,7 @@
             <div class="generation-footer">
               <div>
                 <strong>生成方案</strong>
-                <small data-generation-output>按户型和设计想法生成可编辑的奶油风 3D 首版。</small>
+                <small data-generation-output>按户型和设计想法生成可编辑的现代奶油风 3D 首版。</small>
               </div>
               <button class="primary-action generate-action" type="button" data-generate-plan disabled>
                 生成 3D 首版
@@ -349,10 +364,10 @@
                 <div class="floor-upload-module floor-file-module">
                   <strong>图纸文件</strong>
                   <label class="upload-zone">
-                    <input type="file" accept=".png,.jpg,.jpeg,.webp,.pdf,.dxf,.dwg,.json,.roomplan" data-import-step="floor" multiple />
+                    <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf,.dxf,.dwg,.json,.roomplan" data-import-step="floor" multiple />
                     <span data-upload-label>上传图纸</span>
                   </label>
-                  <small data-floor-upload-hint>同一户型可混传 JPG、PNG、WebP 和 PDF。最多识别 4 张图，PDF 每页计一张。DXF、DWG 或户型 JSON 请单独导入。</small>
+                  <small data-floor-upload-hint><span class="floor-mobile-source-hint">可从相册选图片，或从文件选图纸。</span>同一户型可混传 JPG、PNG、WebP 和 PDF。最多识别 4 张图，PDF 每页计一张。DXF、DWG 或户型 JSON 请单独导入。</small>
                 </div>
                 <div class="floor-upload-module effect-brief-module">
                   <div class="effect-brief-controls">
@@ -398,6 +413,6 @@
       </section>
     </div>
 
-    <script src="./app.js?v=jindi-room-finish" type="module"></script>
+    <script src="./app.js?v=mobile-workspace-v1" type="module"></script>
   </body>
 </html>

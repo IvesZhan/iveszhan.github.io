@@ -3,7 +3,7 @@ import { createVrBackgroundMusic } from "../vr-background-music.js";
 
 export function mountFloorplanStudio(holder, {
   source, baseScene = source, styleId, readOnly, initialMode = "3d", initialRoomId, music, onChange, onSave, onShare, onReview,
-  onSelection, onSavingChange, onError,
+  actionHost, onSelection, onSavingChange, onError,
 }) {
   const container = document.createElement("section");
   container.className = "floorplan-studio";
@@ -11,31 +11,28 @@ export function mountFloorplanStudio(holder, {
   frame.className = "floorplan-studio-frame";
   frame.title = readOnly ? "整屋 3D 查看" : "户型 2D / 3D 设计工作台";
   frame.allow = "fullscreen";
-  frame.src = new URL("./editor/?embedded=1&v=studio-save-feedback", import.meta.url).href;
+  frame.src = new URL("./editor/?embedded=1&v=studio-mobile-compact", import.meta.url).href;
   const actions = document.createElement("div");
   actions.className = "floorplan-studio-actions";
+  const controlHost = actionHost ?? actions;
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   const profile = document.createElement("p");
   profile.className = "floorplan-studio-profile";
   let shareButton;
   let reviewButton;
+  let musicButton;
   let sharing = false;
   let soundtrack;
-  if (music?.url) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "layout-action";
-    soundtrack = createVrBackgroundMusic();
-    soundtrack.attach(button);
-    soundtrack.setPackage({ projectId: music.projectId, versionId: music.versionId, shareMeta: { backgroundMusic: music } });
-    actions.append(button);
-  }
   if (onShare) {
     shareButton = document.createElement("button");
     shareButton.type = "button";
     shareButton.className = "layout-action";
-    shareButton.textContent = "分享当前版本";
+    shareButton.setAttribute("aria-label", "分享当前版本");
+    const shareDetail = document.createElement("span");
+    shareDetail.className = "floorplan-studio-share-detail";
+    shareDetail.textContent = "当前版本";
+    shareButton.append("分享", shareDetail);
     shareButton.addEventListener("click", async () => {
       sharing = true;
       syncActionButtons();
@@ -44,7 +41,7 @@ export function mountFloorplanStudio(holder, {
       catch (error) { status.textContent = error.message || "暂时无法创建分享链接。"; }
       finally { sharing = false; syncActionButtons(); }
     });
-    actions.append(shareButton);
+    controlHost.append(shareButton);
   }
   if (onReview) {
     reviewButton = document.createElement("button");
@@ -52,7 +49,16 @@ export function mountFloorplanStudio(holder, {
     reviewButton.className = "layout-action";
     reviewButton.textContent = "空间检查";
     reviewButton.addEventListener("click", onReview);
-    actions.append(reviewButton);
+    controlHost.append(reviewButton);
+  }
+  if (music?.url) {
+    musicButton = document.createElement("button");
+    musicButton.type = "button";
+    musicButton.className = "layout-action";
+    soundtrack = createVrBackgroundMusic();
+    soundtrack.attach(musicButton);
+    soundtrack.setPackage({ projectId: music.projectId, versionId: music.versionId, shareMeta: { backgroundMusic: music } });
+    controlHost.append(musicButton);
   }
   actions.append(profile, status);
   container.append(actions);
@@ -101,6 +107,9 @@ export function mountFloorplanStudio(holder, {
     delete frame.persistFloorplanStudioDraft;
     setSaving(false);
     soundtrack?.pause();
+    musicButton?.remove();
+    shareButton?.remove();
+    reviewButton?.remove();
     container.remove();
   }
   function fail(message) {

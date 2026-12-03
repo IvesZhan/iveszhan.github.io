@@ -28,7 +28,7 @@ async function startEditor(design, { view, room, onPlanReady }) {
   status.hidden = true;
   onPlanReady?.();
   try {
-    await import("./editor-3d.js?v=studio-open");
+    await import("./editor-3d.js?v=studio-mobile-compact");
     const openingIn3D = ["3d", "walk"].includes(view);
     if (openingIn3D) await window.setView("3d", { immediate: design.embedded === true });
     if (openingIn3D && !document.body.classList.contains("m3d")) throw new Error("当前浏览器无法打开 3D。");

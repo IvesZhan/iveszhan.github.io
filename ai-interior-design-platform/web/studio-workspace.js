@@ -1,14 +1,15 @@
 import { APP_CONFIG } from "./config.js";
-import { mountFloorplanStudio } from "./floorplan-studio/bridge.js?v=studio-save-feedback";
+import { mountFloorplanStudio } from "./floorplan-studio/bridge.js?v=studio-mobile-compact";
 import { loadLayoutScene } from "./layout-review/scene.js?v=studio-version-save";
-import { makeRealtimeShareUrl, makeRealtimeStudioUrl, makeRefinementUrl, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=scheme-entry-2";
+import { makeRealtimeShareUrl, makeRealtimeStudioUrl, realtimeMusic, REALTIME_SESSION_KEY, requestRealtime } from "./realtime-projects.js?v=scheme-entry-2";
 
 const stage = document.querySelector("[data-studio-stage]");
 const title = document.querySelector("[data-studio-title]");
 const versionLabel = document.querySelector("[data-studio-version]");
 const feedback = document.querySelector("[data-studio-status]");
 const returnLink = document.querySelector("[data-studio-back]");
-const refineButton = document.querySelector("[data-studio-refine]");
+const returnLabel = returnLink.querySelector(".studio-workspace-back-label");
+const headerActions = document.querySelector("[data-studio-actions]");
 const saveDialog = document.querySelector("[data-studio-save-dialog]");
 const saveForm = saveDialog.querySelector("form");
 const saveChoices = saveForm.querySelector(".studio-save-choices");
@@ -51,7 +52,6 @@ function returnUrl(versionId = requestedVersion, edit = false) {
 
 function setSaving(value) {
   saving = value;
-  refineButton.disabled = value;
   if (value) returnLink.setAttribute("aria-disabled", "true");
   else returnLink.removeAttribute("aria-disabled");
 }
@@ -129,23 +129,7 @@ function openVersion({ project, version }) {
   versionLabel.textContent = `V${version.number} · 3D 编辑`;
   document.title = `${project.title} · V${version.number} · 3D 设计工作台`;
   returnLink.href = returnUrl(version.id);
-  if (requestId) returnLink.textContent = "← 返回精修申请";
-  refineButton.hidden = Boolean(requestId);
-  async function openRefinement() {
-    if (saving) return;
-    mounted?.flushDraft?.();
-    let savedId = version.id;
-    if (draft) {
-      setSaving(true);
-      try {
-        if (!await save(draft)) return;
-        savedId = new URL(location.href).searchParams.get("version");
-      }
-      finally { setSaving(false); }
-    }
-    location.assign(makeRefinementUrl(project.id, savedId));
-  }
-  refineButton.onclick = openRefinement;
+  if (requestId) returnLabel.textContent = "返回精修申请";
   const editorUrl = new URL(makeRealtimeStudioUrl(project.id, version.id));
   if (requestId) editorUrl.searchParams.set("refinement", requestId);
   history.replaceState(null, "", editorUrl);
@@ -168,7 +152,6 @@ function openVersion({ project, version }) {
     const serialized = JSON.stringify(scene);
     draft = serialized === baseSignature ? null : scene;
     if (!draft) draftRevision = version.revision;
-    updateActions();
     if (draft && feedback.dataset.state === "success") setStatus();
     try {
       if (draft) sessionStorage.setItem(draftKey, JSON.stringify({ revision: draftRevision, layout: draft }));
@@ -225,7 +208,7 @@ function openVersion({ project, version }) {
     setStatus();
     mounted = mountFloorplanStudio(stage, {
       source: draft || baseScene, baseScene, styleId: version.styleId, readOnly: false, music,
-      onChange: setDraft, onSave: save, onShare: share, onSavingChange: setSaving,
+      actionHost: headerActions, onChange: setDraft, onSave: save, onShare: share, onSavingChange: setSaving,
       onReview: () => openReview(),
       onError: (error) => { if (attempt === mountSequence) openReview(error); },
     });
@@ -265,17 +248,13 @@ function openVersion({ project, version }) {
     }
   }
 
-  function updateActions() {
-    refineButton.textContent = draft ? "保存并申请精修" : "申请精修出图";
-  }
-  updateActions();
   openStudio();
 }
 
 async function start() {
   if (!/^rt-[a-f0-9]{32}$/.test(projectId || "") || (requestedVersion && !/^rv-[a-f0-9]{32}$/.test(requestedVersion))) {
     returnLink.href = appUrl.href;
-    returnLink.textContent = "返回案例库";
+    returnLabel.textContent = "返回案例库";
     setStatus("找不到要编辑的方案或版本。", "error");
     return;
   }

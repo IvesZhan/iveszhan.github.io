@@ -1,17 +1,25 @@
 import { runSharedSceneTour } from "./shared-scene-tour.js?v=jindi-room-finish";
+import { bindFullscreenImageZoom } from "./shared-scene-image-zoom.js";
+import { bindWalkJoystick, drawWalkMinimap } from "./shared-scene-walk-hud.js?v=walk-hud-light";
 
 const element = id => document.getElementById(id);
 const viewer = document.querySelector(".viewer");
 const walkStage = element("walk-stage");
-const walkActions = element("walk-actions");
+const walkHud = element("walk-hud");
 const walkStatus = element("walk-status");
+const walkJoystick = element("walk-joystick");
+const walkMinimap = element("walk-minimap");
 const message = element("message");
 const previewStage = element("preview-stage");
+const overviewStage = element("overview-stage");
 const image = element("preview-image");
 const caption = element("caption");
 const angles = element("angle-controls");
 const guideButton = element("guide");
+const walkRetry = element("walk-retry");
 const fullscreen = element("fullscreen");
+const touchNavigation = matchMedia("(pointer: coarse), (max-width: 640px)");
+const zoomControls = element("image-zoom");
 const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json?v=jindi-room-finish", location.href);
 const assetUrl = name => new URL(name, manifestUrl).href;
 const layoutUrl = () => assetUrl(`${bundle.layout.url}?v=${bundle.layout.sha256}`);
@@ -24,8 +32,19 @@ let overview;
 let guide;
 let guideStatus;
 let walkRoom;
+let walkNotice = "";
 let requestedView;
+let fullscreenActive = false;
+let designAreas = [];
+let activeAreaIndex = 0;
 const walkViews = new Map();
+const resetJoystick = bindWalkJoystick(walkJoystick, (side, forward) => walker?.setWalkVector(side, forward));
+const imageZoom = bindFullscreenImageZoom(document.querySelector(".stage"), {
+  getImage: () => mode === "overview" ? overviewStage.querySelector("img") : image,
+  onSwipe: direction => { if (mode === "preview") stepArea(direction); },
+  zoomIn: element("zoom-in"),
+  zoomOut: element("zoom-out"),
+});
 const designRevision = "jindi-bath-tile";
 const designReferences = [
   { id: "living", angle: "客厅望向餐厅", walkView: "living-to-dining", revision: "jindi-entry-rounding" },
@@ -55,12 +74,18 @@ function announce(text = "") {
   message.hidden = !text;
 }
 
-function setWalkStatus(text) {
-  const hint = bundle.doors?.length ? "WASD 或方向键移动，拖动转向，点门扇开关门" : "WASD 或方向键移动，拖动转向";
+function setWalkStatus(text = walkNotice) {
+  walkNotice = text;
+  const movement = fullscreenActive ? "拖动摇杆移动" : touchNavigation.matches ? "全屏后可用摇杆移动" : "WASD 或方向键移动";
+  const hint = `${movement}，拖动转向${bundle.doors?.length ? "，点门扇开关门" : ""}`;
+  walkStatus.toggleAttribute("data-notice", Boolean(text));
   walkStatus.textContent = [walkRoom, text || guideStatus || hint].filter(Boolean).join(" · ");
 }
 
-function selectArea({ id, roomId, label, angle, walkView, revision = designRevision }) {
+function selectArea(area) {
+  const { id, roomId, label, angle, walkView, revision = designRevision } = area;
+  activeAreaIndex = designAreas.indexOf(area);
+  imageZoom.reset();
   requestedView = walkView ?? `room-${roomId}`;
   const description = `${label} · ${angle}`;
   image.alt = `${description}设计参考图`;
@@ -81,20 +106,34 @@ function selectArea({ id, roomId, label, angle, walkView, revision = designRevis
   if (mode === "preview") announce();
 }
 
+function stepArea(direction) {
+  const next = designAreas[activeAreaIndex + direction];
+  if (next) selectArea(next);
+}
+
+function updateImageControls() {
+  const show = fullscreenActive && mode !== "walk";
+  zoomControls.hidden = !show;
+  imageZoom.setEnabled(show);
+}
+
 async function showMode(next) {
   if (!bundle || mode === next) return;
   mode = next;
   const walk = next === "walk";
+  viewer.classList.toggle("is-walking", walk);
   for (const button of document.querySelectorAll("[data-mode]")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === next));
   }
-  walkStage.hidden = walkActions.hidden = !walk;
+  walkStage.hidden = walkHud.hidden = walkStatus.hidden = !walk;
   previewStage.hidden = angles.hidden = mode !== "preview";
-  const overviewStage = element("overview-stage");
   overviewStage.hidden = mode !== "overview";
+  imageZoom.reset();
+  updateImageControls();
   announce();
   if (!walk) {
     guide?.abort();
+    resetJoystick();
     walker?.clearInput();
     if (mode === "overview" && !overview) {
       try {
@@ -118,20 +157,18 @@ async function showMode(next) {
 }
 
 async function loadWalk() {
-  guideButton.hidden = true;
+  guideButton.hidden = walkRetry.hidden = true;
   guideButton.textContent = "沿路线参观";
   const pending = loadingWalk ??= mountWalk();
   try {
     const instance = await pending;
     walker = instance;
     if (mode === "walk") walkStage.querySelector("canvas")?.focus({ preventScroll: true });
-    guideButton.hidden = false;
-    for (const button of document.querySelectorAll("[data-move]")) button.disabled = false;
+    guideButton.hidden = walkJoystick.hidden = walkMinimap.hidden = false;
   } catch (error) {
     if (mode === "walk") {
-      walkStatus.textContent = "3D 漫游暂时无法打开";
-      guideButton.hidden = false;
-      guideButton.textContent = "重新载入";
+      setWalkStatus("3D 漫游暂时无法打开");
+      walkRetry.hidden = false;
     }
     console.error(error);
   } finally {
@@ -151,8 +188,7 @@ function preloadWalkMaterial(url, type) {
 }
 
 async function mountWalk() {
-  walkStatus.textContent = "正在载入 3D 场景…";
-  for (const button of document.querySelectorAll("[data-move]")) button.disabled = true;
+  setWalkStatus("正在载入 3D 场景…");
   const modelUrl = assetUrl(bundle.model.url);
   const modelRequest = fetch(modelUrl, { priority: "high" }).then(response => {
     if (!response.ok) throw new Error("暂时无法读取漫游模型");
@@ -160,7 +196,7 @@ async function mountWalk() {
   });
   const layoutRequest = readJson(layoutUrl());
   const irradianceRequest = bundle.irradiance && readJson(assetUrl(bundle.irradiance.url));
-  const walkModule = import("./shared-scene-walk.js?v=jindi-room-finish");
+  const walkModule = import("./shared-scene-walk.js?v=walk-fullscreen");
   const preloads = [];
   const lighting = bundle.walkPresentation?.bakedLighting;
   if (lighting?.floorContact) preloads.push(preloadWalkMaterial(new URL(lighting.floorContact, modelUrl), "image"));
@@ -194,14 +230,17 @@ async function mountWalk() {
     }
     const initialView = requestedView;
     const initialPose = walkViews.get(initialView) ?? bundle.walkStart ?? bundle.views[0];
+    const updateMinimap = drawWalkMinimap(walkMinimap.querySelector("svg"), layout);
     const instance = await mountSharedSceneWalk(walkStage, {
       layout, irradiance, modelUrl, modelBuffer,
       initialPose, doors: bundle.doors,
       fixedPanels: bundle.fixedPanels, walkPresentation: bundle.walkPresentation,
       onRoomChange(_id, room) {
         walkRoom = room?.name;
+        walkMinimap.setAttribute("aria-label", walkRoom ? `户型小地图，当前位置是${walkRoom}` : "户型小地图");
         setWalkStatus();
       },
+      onPositionChange: updateMinimap,
       onStatus: setWalkStatus,
     });
     if (mode === "walk" && requestedView !== initialView && requestedView) {
@@ -216,7 +255,7 @@ async function mountWalk() {
 }
 
 async function guideTour() {
-  if (!walker) return loadWalk();
+  if (!walker || fullscreenActive) return;
   if (guide) {
     guide.abort();
     return;
@@ -236,7 +275,7 @@ async function guideTour() {
     guide = undefined;
     guideStatus = undefined;
     guideButton.textContent = "沿路线参观";
-    setWalkStatus(result);
+    setWalkStatus(fullscreenActive ? "" : result || "");
     if (mode === "walk" && document.activeElement === guideButton) {
       walkStage.querySelector("canvas")?.focus({ preventScroll: true });
     }
@@ -245,37 +284,60 @@ async function guideTour() {
 
 function setupFullscreen() {
   const fallback = "is-viewport-fullscreen";
+  const setFallback = (active) => {
+    viewer.classList.toggle(fallback, active);
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "shared-scene:viewport-fullscreen", active }, location.origin);
+    }
+  };
   const update = () => {
     const expanded = document.fullscreenElement === viewer || viewer.classList.contains(fallback);
+    if (expanded !== fullscreenActive) {
+      fullscreenActive = expanded;
+      resetJoystick();
+      walker?.clearInput();
+      if (expanded && mode === "walk") {
+        guide?.abort();
+        walkStage.querySelector("canvas")?.focus({ preventScroll: true });
+      }
+      updateImageControls();
+      if (mode === "walk") setWalkStatus();
+    }
     fullscreen.textContent = expanded ? "退出全屏" : "全屏";
     fullscreen.setAttribute("aria-pressed", String(expanded));
   };
   fullscreen.addEventListener("click", async () => {
     if (document.fullscreenElement === viewer) await document.exitFullscreen();
-    else if (viewer.classList.contains(fallback)) viewer.classList.remove(fallback);
+    else if (viewer.classList.contains(fallback)) setFallback(false);
+    // A narrow viewer inside a desktop preview should stay inside that phone viewport.
+    else if (window.parent !== window && matchMedia("(max-width: 640px) and (pointer: fine)").matches) setFallback(true);
     else {
-      try { await viewer.requestFullscreen(); }
-      catch { viewer.classList.add(fallback); }
+      try { await viewer.requestFullscreen({ navigationUI: "hide" }); }
+      catch { setFallback(true); }
     }
     update();
   });
   document.addEventListener("fullscreenchange", update);
   document.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || !viewer.classList.contains(fallback)) return;
-    viewer.classList.remove(fallback);
-    update();
-    fullscreen.focus();
+    if (event.key === "Escape" && viewer.classList.contains(fallback)) {
+      setFallback(false);
+      update();
+      fullscreen.focus();
+    } else if (fullscreenActive && mode === "preview" && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+      event.preventDefault();
+      stepArea(event.key === "ArrowRight" ? 1 : -1);
+    }
   });
 }
 
 async function start() {
   bundle = await readJson(manifestUrl);
   if (bundle.schema !== "shared-interior-scene/v1" || !bundle.previews?.length) throw new Error("方案预览暂时不可用");
-  const areas = designReferences.map(reference => {
+  designAreas = designReferences.map(reference => {
     const roomId = reference.roomId ?? reference.id;
     return { ...reference, roomId, label: bundle.previews.find(room => room.id === roomId).label };
   });
-  for (const area of areas) {
+  for (const area of designAreas) {
     const button = document.createElement("button");
     const thumbnail = document.createElement("img");
     button.type = "button";
@@ -292,17 +354,7 @@ async function start() {
   for (const button of document.querySelectorAll("[data-mode]")) {
     button.addEventListener("click", () => showMode(button.dataset.mode));
   }
-  for (const button of document.querySelectorAll("[data-move]")) {
-    button.addEventListener("pointerdown", event => {
-      if (!walker) return;
-      guide?.abort();
-      button.setPointerCapture(event.pointerId);
-      walker.setInput(button.dataset.move, true);
-    });
-    for (const event of ["lostpointercapture", "pointerup", "pointercancel"]) {
-      button.addEventListener(event, () => walker?.setInput(button.dataset.move, false));
-    }
-  }
+  walkRetry.addEventListener("click", loadWalk);
   guideButton.addEventListener("click", guideTour);
   walkStage.addEventListener("pointerdown", () => guide?.abort());
   walkStage.addEventListener("keydown", event => {
@@ -313,10 +365,10 @@ async function start() {
   const matchesView = angle => viewId && (angle.id === viewId || angle.walkView === viewId);
   const room = bundle.previews.find(item => item.id === viewId?.replace(/^room-/, "") ||
     item.angles.some(matchesView));
-  selectArea(areas.find(area => area.id === viewId || area.walkView === viewId) ??
-    areas.find(area => area.id === room?.id) ?? areas[0]);
+  selectArea(designAreas.find(area => area.id === viewId || area.walkView === viewId) ??
+    designAreas.find(area => area.id === room?.id) ?? designAreas[0]);
   if (new URLSearchParams(location.search).get("mode") === "walk") {
-    const area = areas.find(area => area.id === viewId);
+    const area = designAreas.find(area => area.id === viewId);
     requestedView = area?.walkView ?? room?.angles.find(matchesView)?.walkView ?? viewId ?? undefined;
     await showMode("walk");
   } else if (new URLSearchParams(location.search).get("mode") === "overview") {

@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>大成乐府 V3 · 交换空间</title>
-  <link rel="stylesheet" href="./shared-scene.css?v=responsive-lighting">
+  <link rel="stylesheet" href="./shared-scene.css?v=walk-hud-light">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -31,21 +31,26 @@
           <img id="preview-image" alt="" hidden>
           <figcaption id="caption" hidden></figcaption>
         </figure>
+        <div id="walk-hud" class="walk-hud" hidden>
+          <button class="viewer-overlay-button" type="button" id="guide" hidden>沿路线参观</button>
+          <button class="viewer-overlay-button" type="button" id="walk-retry" hidden>重新载入</button>
+          <div id="walk-joystick" class="walk-joystick" aria-hidden="true" hidden>
+            <span class="walk-joystick-thumb"></span>
+          </div>
+          <div id="walk-minimap" class="walk-minimap" role="img" aria-label="户型小地图" hidden>
+            <svg aria-hidden="true"></svg>
+          </div>
+        </div>
+        <div id="image-zoom" class="image-zoom" role="group" aria-label="缩放画面" hidden>
+          <button class="viewer-overlay-button" id="zoom-out" type="button" aria-label="缩小画面">−</button>
+          <button class="viewer-overlay-button" id="zoom-in" type="button" aria-label="放大画面">+</button>
+        </div>
       </div>
       <footer id="angle-controls" class="angle-strip" aria-label="浏览各空间设计参考图"></footer>
-      <footer id="walk-actions" class="walk-actions" hidden>
-        <output id="walk-status">正在载入 3D 场景…</output>
-        <div class="move-controls">
-          <button type="button" id="guide" hidden>沿路线参观</button>
-          <button type="button" data-move="forward" aria-label="前进">↑</button>
-          <button type="button" data-move="left" aria-label="左移">←</button>
-          <button type="button" data-move="back" aria-label="后退">↓</button>
-          <button type="button" data-move="right" aria-label="右移">→</button>
-        </div>
-      </footer>
+      <p id="walk-status" role="status" hidden></p>
       <p id="message" role="status">正在打开方案…</p>
     </section>
   </main>
-  <script type="module" src="./shared-scene.js?v=jindi-room-finish"></script>
+  <script type="module" src="./shared-scene.js?v=walk-hud-light"></script>
 </body>
 </html>

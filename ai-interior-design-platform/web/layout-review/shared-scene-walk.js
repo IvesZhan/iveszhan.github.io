@@ -17,7 +17,6 @@ const directionKeys = new Map([
   ["KeyA", "left"], ["ArrowLeft", "left"],
   ["KeyD", "right"], ["ArrowRight", "right"],
 ]);
-const directions = new Set(directionKeys.values());
 const vertical = new THREE.Vector3(0, 1, 0);
 const walkingSpeed = 1.65;
 const isVector = (value, size) => Array.isArray(value) && value.length === size && value.every(Number.isFinite);
@@ -285,7 +284,8 @@ function selectInitialPose(scene, navigation, initialPose) {
 }
 
 export async function mountSharedSceneWalk(container, {
-  layout, modelUrl, modelBuffer, initialPose, onRoomChange, onStatus, doors = [], fixedPanels = [], irradiance, walkPresentation,
+  layout, modelUrl, modelBuffer, initialPose, onRoomChange, onPositionChange, onStatus,
+  doors = [], fixedPanels = [], irradiance, walkPresentation,
 } = {}) {
   onStatus?.("正在载入 3D 漫游…");
   const scene = loadLayoutScene(layout);
@@ -390,7 +390,7 @@ export async function mountSharedSceneWalk(container, {
 
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
-  canvas.setAttribute("aria-label", "第一人称漫游。方向键或 WASD 移动，拖动转向，点击门扇开关门。");
+  canvas.setAttribute("aria-label", "第一人称漫游。全屏摇杆、方向键或 WASD 移动，拖动转向，点击门扇开关门。");
   Object.assign(canvas.style, { display: "block", width: "100%", height: "100%", touchAction: "none" });
   container.append(canvas);
 
@@ -398,8 +398,9 @@ export async function mountSharedSceneWalk(container, {
   const { signal } = eventScope;
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
-  const buttonDirections = new Set();
   const heldKeys = new Set();
+  let joystickSide = 0;
+  let joystickForward = 0;
   let frame = 0;
   let lastFrame;
   let viewDirty = false;
@@ -475,8 +476,15 @@ export async function mountSharedSceneWalk(container, {
   }
 
   function movePosition(delta) {
-    position = navigation.move(position, delta);
+    return applyPosition(navigation.move(position, delta));
+  }
+
+  function applyPosition(next) {
+    if (next[0] === position[0] && next[1] === position[1]) return false;
+    position = next;
     reportRoom();
+    onPositionChange?.(...position);
+    return true;
   }
 
   function move(delta) {
@@ -488,10 +496,9 @@ export async function mountSharedSceneWalk(container, {
 
   function advanceTour(delta, heading, tilt) {
     if (disposed) return readPose();
-    if (delta[0] || delta[1]) position = navigation.move(position, delta);
+    if (delta[0] || delta[1]) movePosition(delta);
     yaw = heading;
     pitch = THREE.MathUtils.clamp(tilt, -1.27, 1.27);
-    reportRoom();
     draw();
     return readPose();
   }
@@ -523,12 +530,11 @@ export async function mountSharedSceneWalk(container, {
     const next = navigation.canOccupy(requested) ? requested : navigation.spawn(view.roomId, requested);
     if (!next) return false;
     clearInput();
-    position = next;
+    applyPosition(next);
     if (Number.isFinite(view.verticalFov)) {
       camera.fov = THREE.MathUtils.clamp(view.verticalFov, 28, 85);
       camera.updateProjectionMatrix();
     }
-    reportRoom();
     // Saved viewpoints use slightly different eye heights. Keep walking height
     // fixed and translate the target with the eye to retain the saved pitch.
     lookAt([view.target[0], view.target[1] + eyeHeight - candidate[1], view.target[2]]);
@@ -576,35 +582,34 @@ export async function mountSharedSceneWalk(container, {
     frame = 0;
     const elapsed = lastFrame === undefined ? 0 : Math.min((time - lastFrame) / 1000, 0.05);
     lastFrame = time;
-    const active = new Set([...heldKeys].map((code) => directionKeys.get(code)).concat([...buttonDirections]));
-    const forward = Number(active.has("forward")) - Number(active.has("back"));
-    const side = Number(active.has("right")) - Number(active.has("left"));
+    const active = new Set([...heldKeys].map(code => directionKeys.get(code)));
+    const forward = joystickForward + Number(active.has("forward")) - Number(active.has("back"));
+    const side = joystickSide + Number(active.has("right")) - Number(active.has("left"));
     const distance = elapsed * walkingSpeed / Math.max(1, Math.hypot(forward, side));
     if (distance && (forward || side)) {
-      movePosition([(side * Math.cos(yaw) - forward * Math.sin(yaw)) * distance,
+      const moved = movePosition([(side * Math.cos(yaw) - forward * Math.sin(yaw)) * distance,
         (-side * Math.sin(yaw) - forward * Math.cos(yaw)) * distance]);
-      viewDirty = true;
+      if (moved) viewDirty = true;
     }
     if (viewDirty) draw();
     schedule();
   }
 
   function schedule() {
-    const moving = heldKeys.size > 0 || buttonDirections.size > 0;
+    const moving = heldKeys.size > 0 || joystickSide !== 0 || joystickForward !== 0;
     if (!moving) lastFrame = undefined;
     if (!frame && !disposed && (moving || viewDirty)) frame = requestAnimationFrame(frameStep);
   }
 
-  function setInput(direction, active) {
-    if (!directions.has(direction)) return;
-    if (active) buttonDirections.add(direction);
-    else buttonDirections.delete(direction);
+  function setWalkVector(side, forward) {
+    joystickSide = side;
+    joystickForward = forward;
     schedule();
   }
 
   function clearInput() {
     heldKeys.clear();
-    buttonDirections.clear();
+    joystickSide = joystickForward = 0;
     lastFrame = undefined;
     if (viewDirty && !disposed) return;
     cancelAnimationFrame(frame);
@@ -676,10 +681,11 @@ export async function mountSharedSceneWalk(container, {
   resizeObserver.observe(container);
   resize();
   reportRoom();
+  onPositionChange?.(...position);
   onStatus?.("");
 
   return {
-    move, turn, lookAt, setViewpoint, readPose, setInput, clearInput, renderViewImage,
+    move, turn, lookAt, setViewpoint, readPose, setWalkVector, clearInput, renderViewImage,
     advanceTour,
     planRoute: (from, to) => planWalkRoute(scene, navigation, from, to),
     openTourDoor: id => navigation.doorLeaf(id)?.open || setDoorOpen(id, true),

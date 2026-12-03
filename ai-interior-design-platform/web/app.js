@@ -1,3 +1,4 @@
+import { bindPanoramaGestures } from "./panorama-gestures.js?v=mobile-v1";
 import { normalizeAccount, registrationError } from "./account-format.js";
 import { benchmarkProjectId, benchmarkVersionId, benchmarkSchemeUrl } from "./benchmark-scheme.js";
 import { APP_CONFIG } from "./config.js?v=studio-version-save";
@@ -106,6 +107,7 @@ const renderStatusPanel = document.querySelector("[data-render-status]");
 const renderFinalButton = document.querySelector("[data-render-final]");
 const clearAdjustmentsButton = document.querySelector("[data-clear-adjustments]");
 const versionList = document.querySelector("[data-version-list]");
+let creatingSchemeVersion = false;
 const realtimeExtras = document.querySelector("[data-realtime-version-extras]");
 const navButtons = [...document.querySelectorAll("[data-go-tab]")];
 const navGroups = [...document.querySelectorAll("[data-nav-group]")];
@@ -133,6 +135,8 @@ const schemeTabButtons = [...document.querySelectorAll("[data-scheme-tab]")];
 const schemePanes = [...document.querySelectorAll("[data-scheme-pane]")];
 const importStepInputs = [...document.querySelectorAll("[data-import-step]")];
 const designIdeaInput = document.querySelector("[data-design-idea]");
+const newPlanStyleButton = document.querySelector("[data-new-plan-style]");
+const generationOutput = document.querySelector("[data-generation-output]");
 const generateButton = document.querySelector("[data-generate-plan]");
 const generationStatusPanel = document.querySelector("[data-generation-status]");
 const floorValidationPanel = document.querySelector("[data-floor-validation]");
@@ -164,6 +168,7 @@ let panoramaViewerMapToggleButton = null;
 let panoramaPhotoSphereStage = null;
 let panoramaPhotoSphereViewer = null;
 let panoramaPhotoSphereRequestId = 0;
+const panoramaPhotoSpherePointers = new Set();
 let photoSphereModulePromise = null;
 let photoSphereStylePromise = null;
 let panoramaViewerEngine = "legacy";
@@ -175,11 +180,10 @@ let panoramaViewerFloorPlan = null;
 let panoramaViewerFloorPlanImage = "";
 let activePanoramaSceneId = "";
 let panoramaViewerScenesExpanded = false;
-let panoramaDragState = null;
+let panoramaGestures = null;
 const vrMinFov = 50;
 const vrDefaultFov = 90;
 const vrMaxFov = 115;
-const vrWheelFovStep = 5;
 const panoramaMinimapWidth = 155;
 const panoramaMinimapHeight = 100;
 const panoramaMinimapPadding = 5;
@@ -192,7 +196,7 @@ let panoramaLastFrameTime = 0;
 let panoramaGlState = null;
 let inlineVrScenes = [];
 let activeInlineVrSceneId = "";
-let inlineVrDragState = null;
+let inlineVrGestures = null;
 let inlineVrYaw = 0;
 let inlineVrPitch = 0;
 let inlineVrFov = vrDefaultFov;
@@ -544,7 +548,7 @@ const importLayoutButton = document.querySelector("[data-open-import-layout]");
 const importLayoutHolder = document.querySelector("[data-import-layout-review]");
 const schemeLayoutHolder = document.querySelector("[data-scheme-layout-review]");
 const schemeWalkthroughLinks = document.querySelector("[data-scheme-walkthrough]");
-const newPlanStyleId = "cream";
+let newPlanStyleId = "cream";
 let effectBriefDocument = null;
 let isEditingEffectBrief = false;
 let pendingLoginTab = "";
@@ -1086,6 +1090,7 @@ async function loadStaticPanoramaTemplateSamples() {
   availableStyleSamples = loadedStyleSamples;
   activeStyleSampleId = firstTemplate.id;
   renderStyleList();
+  versionList?.querySelectorAll("[data-version-style]").forEach(setVersionCover);
 }
 
 function createSampleFromStaticPanoramaManifest(project, manifest) {
@@ -1248,8 +1253,13 @@ function bindNavigation() {
   });
   refinementDialog.addEventListener("close", () => { refinementFrame.removeAttribute("src"); });
   window.addEventListener("message", event => {
-    if (event.origin !== location.origin || event.source !== refinementFrame.contentWindow || !refinementDialog.open) return;
-    if (event.data === "refinement-login") {
+    if (event.origin !== location.origin) return;
+    const previewFrame = activeRealtimePreview?.frame;
+    if (previewFrame && event.source === previewFrame.contentWindow &&
+        event.data?.type === "shared-scene:viewport-fullscreen") {
+      previewFrame.classList.toggle("is-viewport-fullscreen", event.data.active === true);
+    } else if (event.source === refinementFrame.contentWindow && refinementDialog.open &&
+        event.data === "refinement-login") {
       refinementDialog.close();
       requestSchemeAction(refinementLink);
     }
@@ -1333,11 +1343,15 @@ function bindImportWorkflow() {
       closeEffectBriefViewer();
     }
   });
-  inlineVrStage?.addEventListener("pointerdown", handleInlineVrPointerDown);
-  inlineVrStage?.addEventListener("pointermove", handleInlineVrPointerMove);
-  inlineVrStage?.addEventListener("pointerup", handleInlineVrPointerUp);
-  inlineVrStage?.addEventListener("pointercancel", handleInlineVrPointerUp);
-  inlineVrStage?.addEventListener("wheel", handleInlineVrWheel, { passive: false });
+  inlineVrGestures = bindPanoramaGestures(inlineVrStage, {
+    rotate(yaw, pitch) {
+      inlineVrYaw += yaw;
+      inlineVrPitch = clampPanoramaPitch(inlineVrPitch + pitch);
+      updateInlineVrOverlayPositions();
+    },
+    readFov: () => inlineVrFov,
+    writeFov: (fov) => { inlineVrFov = clampVrFov(fov); },
+  });
   inlineVrAutoButton?.addEventListener("click", toggleInlineVrAutoRotate);
   inlineVrResetButton?.addEventListener("click", resetInlineVrView);
   inlineVrFullscreenButton?.addEventListener("click", openInlineVrFullscreen);
@@ -1357,6 +1371,15 @@ function bindImportWorkflow() {
     importLayoutHolder.hidden = false;
     importLayoutHolder.textContent = error?.message || "暂时无法打开 3D 校对。";
   }));
+  newPlanStyleButton?.addEventListener("click", async () => {
+    const styleId = await choosePlanStyle({ currentStyleId: newPlanStyleId, title: "选择设计风格", description: "", confirmLabel: "确认风格" });
+    if (!styleId) return;
+    newPlanStyleId = styleId;
+    const { label } = stylePackages[styleId];
+    newPlanStyleButton.querySelector("img").src = `./assets/style-covers/${styleId}.jpg`;
+    newPlanStyleButton.querySelector("strong").textContent = label;
+    generationOutput.textContent = `按户型和设计想法生成可编辑的${label} 3D 首版。`;
+  });
   generateButton?.addEventListener("click", handleGeneratePlan);
   updateGenerateState();
   clearAdjustmentsButton?.addEventListener("click", clearCurrentAdjustments);
@@ -1384,7 +1407,7 @@ async function handleGeneratePlan() {
     setGenerationStatus({
       status: "error",
       title: "方案生成失败",
-      messages: ["请先上传并通过校验一份户型图，再生成奶油风方案。"],
+      messages: ["请先上传并通过校验一份户型图，再生成 3D 首版。"],
     });
     return;
   }
@@ -1405,7 +1428,7 @@ async function handleGeneratePlan() {
 
   try {
     const [{ fromFloorPlan }, { planRealtimeDesign }] = await Promise.all([
-      import("./layout-review/realtime-scene.js?v=cream-stills"), import("./layout-review/design-plan.js?v=studio-version-save"),
+      import("./layout-review/realtime-scene.js?v=cream-stills"), import("./layout-review/design-plan.js?v=new-plan-style-picker"),
     ]);
     let source = initialSource;
     if (!source) {
@@ -1415,17 +1438,17 @@ async function handleGeneratePlan() {
         try { parsedFloor = buildStandardDxfLayout(inspectDxfContent(await floorFile.text())); }
         catch (error) {
           const draft = await createProjectDraftFromBackend(floorFile, styleId, stylePackage).catch(() => { throw error; });
-          validateDraftAgainstEffectBrief(draft);
+          validateDraftAgainstEffectBrief(draft, styleId);
           parsedFloor = draft.floor_plan;
         }
       } else {
         const draft = await createProjectDraftFromBackend(floorFile, styleId, stylePackage);
-        validateDraftAgainstEffectBrief(draft);
+        validateDraftAgainstEffectBrief(draft, styleId);
         parsedFloor = draft.floor_plan;
       }
       source = fromFloorPlan(parsedFloor, { name });
     }
-    const { layout, design } = planRealtimeDesign(source, brief);
+    const { layout, design } = planRealtimeDesign(source, brief, styleId);
     const { project } = await createRealtimeProject(layout, { styleId, brief, design });
     setGenerationStatus({ status: "complete", title: "已生成 3D 首版", messages: [`${project.title} · V1`] });
   } catch (error) {
@@ -3385,7 +3408,7 @@ function formatFileSize(size) {
   return `${bytes} B`;
 }
 
-function validateDraftAgainstEffectBrief(draft) {
+function validateDraftAgainstEffectBrief(draft, expectedStyleId) {
   const parsed = effectBriefDocument?.parsed;
   if (!parsed) {
     return;
@@ -3393,7 +3416,6 @@ function validateDraftAgainstEffectBrief(draft) {
 
   const errors = [];
   const designBrief = draft?.design_brief || {};
-  const expectedStyleId = newPlanStyleId;
   if (expectedStyleId) {
     const generatedStyleId = String(draft?.design_plan?.style || "").toLowerCase();
     if (generatedStyleId !== expectedStyleId) {
@@ -4224,6 +4246,7 @@ function bindRealtimeProjectDeletion() {
 
 async function requestSchemeAction(link) {
   const target = link.href;
+  if (!target) return;
   const notice = document.querySelector("[data-scheme-action-status]");
   notice.hidden = true;
   const open = () => {
@@ -4373,6 +4396,14 @@ function alignJindiPreviewWestWall(layout) {
   };
 }
 
+function realtimeVersionLabels({ number, presentation }) {
+  const complete = presentation === completePresentation;
+  return {
+    title: `V${number} · ${complete ? "完整方案" : "3D 方案"}`,
+    previewLabel: complete ? "全屋效果图与 3D 漫游" : "3D 布局预览",
+  };
+}
+
 function showRealtimeProject({ project, version, versions = [version], published = false }) {
   const layout = loadLayoutScene(version.layout);
   const floorPlan = toFloorPlan(layout);
@@ -4385,8 +4416,8 @@ function showRealtimeProject({ project, version, versions = [version], published
   const area = floorPlan.room_boundaries.reduce((sum, room) => sum + room.area, 0) / 1e6;
   const rtVersions = versions.map((entry) => ({
     ...entry, ...(entry.id === version.id ? { revision: version.revision, brief: version.brief, design: version.design } : {}),
-    title: `V${entry.number} · ${entry.presentation === completePresentation ? "完整方案" : "3D 方案"}`,
-    previewLabel: entry.presentation === completePresentation ? "全屋效果图与 3D 漫游" : "3D 布局预览", scenes: rooms,
+    ...realtimeVersionLabels(entry),
+    scenes: (entry.id === version.id ? version.scenes : null) || entry.scenes || rooms,
     layoutScene: entry.id === version.id ? layout : null, deliverable: false,
   }));
   const sample = {
@@ -4394,7 +4425,7 @@ function showRealtimeProject({ project, version, versions = [version], published
     floorPlanImage: createFloorPlanImage(floorPlanForPreview, `${project.title}户型图`, { fitDrawing: complete }),
     phase: "review", delivery: "3D 布局预览", area: `约 ${area.toLocaleString("zh-CN", { maximumFractionDigits: 1 })} m²`, realtime: true,
     rooms, initialScenes: rooms, plannedScenes: rooms, versions: rtVersions,
-    activeVersionId: version.id, adjustments: [], published,
+    activeVersionId: version.id, projectActiveVersionId: project.activeVersionId, adjustments: [], published,
   };
   if (!published) realtimeProjects = [project, ...realtimeProjects.filter((entry) => entry.id !== project.id)];
   availableSamples = [sample, ...availableSamples.filter((entry) => entry.id !== sample.id)];
@@ -4466,7 +4497,7 @@ async function openRealtimeShare(token) {
   realtimeFeedbackEvents = events;
   try {
     const [{ project, version }, { mountFloorplanStudio }] = await Promise.all([
-      realtimeApi(`/realtime-shares/${token}`, { shared: true }), import("./floorplan-studio/bridge.js"),
+      realtimeApi(`/realtime-shares/${token}`, { shared: true }), import("./floorplan-studio/bridge.js?v=studio-mobile-compact"),
     ]);
     if (events.signal.aborted) return;
     const model = loadLayoutScene(version.layout);
@@ -5730,6 +5761,7 @@ function normalizeDxfLayer(layer) {
 
 function updateGenerateState() {
   syncRasterSourceControls();
+  if (newPlanStyleButton) newPlanStyleButton.disabled = isGeneratingPlan;
   const isReady = importState.floor;
   const hasEffectBriefParseErrors = getEffectBriefParseErrors().length > 0;
 
@@ -6124,8 +6156,11 @@ function renderScheme() {
   if (canEditRealtime) realtimeEditorLink.href = sample.published
     ? "./layout-review/shared-scene-workbench.html?mode=3d" : makeRealtimeStudioUrl(sample.id, activeVersion.id);
   else realtimeEditorLink.removeAttribute("href");
-  refinementLink.hidden = !canEditRealtime;
-  if (canEditRealtime) refinementLink.href = makeRefinementUrl(sample.id, activeVersion.id);
+  const isUneditedNewPlan = activeVersion?.number > 1 && activeVersion.baseVersionId === null
+    && activeVersion.revision === 1 && activeVersion.layoutScene?.items.length === 0;
+  const canApplyRefinement = canEditRealtime && !isUneditedNewPlan;
+  refinementLink.hidden = !canApplyRefinement;
+  if (canApplyRefinement) refinementLink.href = makeRefinementUrl(sample.id, activeVersion.id);
   else refinementLink.removeAttribute("href");
 
   renderSceneTabs(detailRoomTabs, realtime || previewVrAvailable ? [] : scenes, activeRoomId, (sceneId) => {
@@ -6154,10 +6189,11 @@ function syncRealtimeSchemePreview() {
   activeRealtimePreview = attempt;
   if (version.presentation === completePresentation) {
     const frame = document.createElement("iframe");
+    attempt.frame = frame;
     frame.className = "whole-home-presentation";
     frame.title = "金地大成乐府全屋效果图与 3D 漫游";
     frame.allowFullscreen = true;
-    const viewerUrl = new URL("./layout-review/shared-scene.html?v=jindi-room-finish", location.href);
+    const viewerUrl = new URL("./layout-review/shared-scene.html?v=walk-hud-light", location.href);
     const page = new URL(location.href);
     if (page.searchParams.get("project") === sample.id && page.searchParams.get("version") === version.id) {
       const mode = page.searchParams.get("mode");
@@ -6449,38 +6485,6 @@ function getInlineVrGlState() {
   return inlineVrGlState;
 }
 
-function handleInlineVrPointerDown(event) {
-  event.currentTarget.setPointerCapture?.(event.pointerId);
-  inlineVrDragState = {
-    pointerId: event.pointerId,
-    startX: event.clientX,
-    startY: event.clientY,
-    startYaw: inlineVrYaw,
-    startPitch: inlineVrPitch,
-  };
-}
-
-function handleInlineVrPointerMove(event) {
-  if (!inlineVrDragState || inlineVrDragState.pointerId !== event.pointerId) {
-    return;
-  }
-  const width = Math.max(event.currentTarget.clientWidth, 1);
-  const height = Math.max(event.currentTarget.clientHeight, 1);
-  inlineVrYaw = inlineVrDragState.startYaw - ((event.clientX - inlineVrDragState.startX) / width) * Math.PI * 1.7;
-  inlineVrPitch = clampPanoramaPitch(inlineVrDragState.startPitch + ((event.clientY - inlineVrDragState.startY) / height) * Math.PI * 0.85);
-  updateInlineVrOverlayPositions();
-}
-
-function handleInlineVrPointerUp(event) {
-  event.currentTarget.releasePointerCapture?.(event.pointerId);
-  inlineVrDragState = null;
-}
-
-function handleInlineVrWheel(event) {
-  event.preventDefault();
-  inlineVrFov = clampVrFov(inlineVrFov + Math.sign(event.deltaY) * vrWheelFovStep);
-}
-
 function resetInlineVrView() {
   resetInlineVrViewState();
   updateInlineVrOverlayPositions();
@@ -6505,7 +6509,7 @@ function startInlineVrRenderLoop() {
   const tick = (time) => {
     const delta = Math.min((time - inlineVrLastFrameTime) / 1000, 0.05);
     inlineVrLastFrameTime = time;
-    if (inlineVrAutoRotate && !inlineVrDragState) {
+    if (inlineVrAutoRotate && !inlineVrGestures?.active) {
       inlineVrYaw += delta * 0.12;
       updateInlineVrOverlayPositions();
     }
@@ -6516,6 +6520,7 @@ function startInlineVrRenderLoop() {
 }
 
 function stopInlineVrRenderLoop() {
+  inlineVrGestures?.reset();
   if (inlineVrFrameId) {
     window.cancelAnimationFrame(inlineVrFrameId);
     inlineVrFrameId = 0;
@@ -6784,8 +6789,6 @@ function ensurePanoramaViewer() {
   panoramaViewerMapToggleButton = panoramaViewer.querySelector("[data-vr-viewer-map-toggle]");
   panoramaPhotoSphereStage = panoramaViewer.querySelector("[data-vr-photo-sphere-stage]");
   panoramaViewerScenesToggleButton = panoramaViewer.querySelector("[data-vr-viewer-scenes-toggle]");
-  const stage = panoramaViewer.querySelector("[data-vr-viewer-stage]");
-
   panoramaViewer.addEventListener("click", (event) => {
     if (event.target === panoramaViewer) {
       closePanoramaViewer();
@@ -6797,11 +6800,22 @@ function ensurePanoramaViewer() {
   vrBackgroundMusic.attach(panoramaViewer.querySelector("[data-vr-viewer-music]"));
   panoramaViewerMapToggleButton?.addEventListener("click", togglePanoramaMap);
   panoramaViewerScenesToggleButton?.addEventListener("click", togglePanoramaSceneStrip);
-  stage?.addEventListener("pointerdown", handlePanoramaPointerDown);
-  stage?.addEventListener("pointermove", handlePanoramaPointerMove);
-  stage?.addEventListener("pointerup", handlePanoramaPointerUp);
-  stage?.addEventListener("pointercancel", handlePanoramaPointerUp);
-  stage?.addEventListener("wheel", handlePanoramaWheel, { passive: false });
+  panoramaGestures = bindPanoramaGestures(panoramaViewerCanvas, {
+    rotate(yaw, pitch) {
+      panoramaYaw += yaw;
+      panoramaPitch = clampPanoramaPitch(panoramaPitch + pitch);
+      updatePanoramaOverlayPositions();
+    },
+    readFov: () => panoramaFov,
+    writeFov: (fov) => { panoramaFov = clampVrFov(fov); },
+  });
+  panoramaPhotoSphereStage?.addEventListener("pointerdown", (event) => {
+    if (event.button === 0) panoramaPhotoSpherePointers.add(event.pointerId);
+  }, { capture: true });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    window.addEventListener(type, (event) => panoramaPhotoSpherePointers.delete(event.pointerId), { capture: true });
+  }
+  window.addEventListener("blur", () => panoramaPhotoSpherePointers.clear());
 
   document.body.append(panoramaViewer);
 }
@@ -6866,7 +6880,7 @@ function closePanoramaViewer() {
   }
   panoramaViewerMusicPackage = null;
   syncVrBackgroundMusic();
-  panoramaDragState = null;
+  panoramaGestures?.reset();
   panoramaPhotoSphereRequestId += 1;
   destroyPhotoSphereViewer();
   stopPanoramaRenderLoop();
@@ -6889,6 +6903,7 @@ function togglePanoramaMap() {
 
 function updatePanoramaSceneStripState() {
   panoramaViewer?.classList.toggle("is-scenes-expanded", panoramaViewerScenesExpanded);
+  if (panoramaViewerSceneTabs) panoramaViewerSceneTabs.inert = !panoramaViewerScenesExpanded;
   if (!panoramaViewerScenesToggleButton) {
     return;
   }
@@ -7033,6 +7048,7 @@ async function renderPhotoSphereScene(scene) {
 }
 
 function destroyPhotoSphereViewer() {
+  panoramaPhotoSpherePointers.clear();
   if (!panoramaPhotoSphereViewer) {
     return;
   }
@@ -7059,7 +7075,7 @@ function syncPhotoSphereAutorotate() {
 }
 
 function tickPhotoSphereAutorotate(delta) {
-  if (!panoramaPhotoSphereViewer || !panoramaAutoRotate || panoramaDragState) {
+  if (!panoramaPhotoSphereViewer || !panoramaAutoRotate || panoramaPhotoSpherePointers.size) {
     return;
   }
   const currentPosition = panoramaPhotoSphereViewer.getPosition?.() || { yaw: panoramaYaw, pitch: panoramaPitch };
@@ -7068,38 +7084,6 @@ function tickPhotoSphereAutorotate(delta) {
   panoramaPhotoSphereViewer.rotate?.({ yaw: nextYaw, pitch: nextPitch });
   panoramaYaw = nextYaw;
   panoramaPitch = nextPitch;
-}
-
-function handlePanoramaPointerDown(event) {
-  event.currentTarget.setPointerCapture?.(event.pointerId);
-  panoramaDragState = {
-    pointerId: event.pointerId,
-    startX: event.clientX,
-    startY: event.clientY,
-    startYaw: panoramaYaw,
-    startPitch: panoramaPitch,
-  };
-}
-
-function handlePanoramaPointerMove(event) {
-  if (!panoramaDragState || panoramaDragState.pointerId !== event.pointerId) {
-    return;
-  }
-  const width = Math.max(event.currentTarget.clientWidth, 1);
-  const height = Math.max(event.currentTarget.clientHeight, 1);
-  panoramaYaw = panoramaDragState.startYaw - ((event.clientX - panoramaDragState.startX) / width) * Math.PI * 1.7;
-  panoramaPitch = clampPanoramaPitch(panoramaDragState.startPitch + ((event.clientY - panoramaDragState.startY) / height) * Math.PI * 0.85);
-  updatePanoramaOverlayPositions();
-}
-
-function handlePanoramaPointerUp(event) {
-  event.currentTarget.releasePointerCapture?.(event.pointerId);
-  panoramaDragState = null;
-}
-
-function handlePanoramaWheel(event) {
-  event.preventDefault();
-  panoramaFov = clampVrFov(panoramaFov + Math.sign(event.deltaY) * vrWheelFovStep);
 }
 
 function resetPanoramaView() {
@@ -7307,7 +7291,7 @@ function startPanoramaRenderLoop() {
     panoramaLastFrameTime = time;
     if (panoramaViewerEngine === "photoSphere" && panoramaPhotoSphereViewer) {
       tickPhotoSphereAutorotate(delta);
-    } else if (panoramaAutoRotate && !panoramaDragState) {
+    } else if (panoramaAutoRotate && !panoramaGestures?.active) {
       panoramaYaw += delta * 0.18;
       updatePanoramaOverlayPositions();
     }
@@ -7445,23 +7429,12 @@ function renderPanoramaMap(activeScene) {
   mapBody.className = "vr-viewer-map-body";
   mapBody.innerHTML = createPanoramaMinimapSvg();
   getPanoramaSceneMapPoints(panoramaViewerScenes).forEach(({ scene, point }) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = scene.id === activeScene?.id ? "is-active" : "";
-    button.dataset.sceneId = scene.id;
-    button.style.left = `${point.x}%`;
-    button.style.top = `${point.y}%`;
-    button.setAttribute("aria-label", `切换到${scene.name}`);
-    button.setAttribute("aria-pressed", String(scene.id === activeScene?.id));
-    button.title = scene.name;
-    button.addEventListener("pointerdown", (event) => event.stopPropagation());
-    button.addEventListener("pointermove", (event) => event.stopPropagation());
-    button.addEventListener("pointerup", (event) => event.stopPropagation());
-    button.addEventListener("click", (event) => {
-      event.stopPropagation();
-      switchPanoramaScene(scene.id);
-    });
-    mapBody.append(button);
+    const marker = document.createElement("span");
+    marker.className = scene.id === activeScene?.id ? "vr-map-marker is-active" : "vr-map-marker";
+    marker.style.left = `${point.x}%`;
+    marker.style.top = `${point.y}%`;
+    marker.setAttribute("aria-hidden", "true");
+    mapBody.append(marker);
   });
   panoramaViewerMap.replaceChildren(title, mapBody);
 }
@@ -7802,6 +7775,176 @@ function normalizePanoramaAngle(value) {
   return angle;
 }
 
+function setVersionCover(image) {
+  const { versionStyle, styleId, roomPreview } = image.dataset;
+  const matchingStyle = availableStyleSamples.find(sample => getStyleCardTitle(sample) === versionStyle);
+  const styleCover = matchingStyle ? getSampleCoverScene(matchingStyle).image : styleId ? `./assets/style-covers/${styleId}.jpg` : "";
+  const src = roomPreview || styleCover;
+  if (src && image.getAttribute("src") !== src) image.src = src;
+  image.hidden = !src;
+}
+
+function getVersionRoomPreview(sample, version) {
+  if (sample.id === benchmarkProjectId && version.id === benchmarkVersionId && version.presentation === completePresentation) {
+    return "./assets/projects/jindi-v2-walk/design-references/living.webp?v=jindi-entry-rounding";
+  }
+  const scenes = (version.scenes || []).filter(scene => scene.preview || scene.poster || scene.image);
+  const living = scenes.filter(scene => /living|客厅|客餐厅/u.test(
+    [scene.roomId, scene.id, scene.roomName, scene.name].join(" ").toLowerCase()
+  ));
+  const preferred = living.find(scene => scene.shot_type !== "panorama") || living[0]
+    || scenes.find(scene => scene.shot_type !== "panorama") || scenes[0];
+  return preferred?.preview || preferred?.poster || preferred?.image || "";
+}
+
+async function choosePlanStyle({ currentStyleId, title = "新方案", description = "沿用项目的原始户型，选择这次的设计风格。", confirmLabel = "创建并编辑" } = {}) {
+  const dialog = document.querySelector("[data-version-plan-dialog]");
+  if (dialog.open) return null;
+  const form = dialog.querySelector("form");
+  const options = dialog.querySelector("[data-version-plan-options]");
+  const confirm = dialog.querySelector("[data-version-plan-confirm]");
+  const events = new AbortController();
+  const { signal } = events;
+  const descriptionElement = dialog.querySelector("[data-version-plan-description]");
+  dialog.querySelector("#versionPlanTitle").textContent = title;
+  descriptionElement.textContent = description;
+  descriptionElement.hidden = !description;
+  confirm.textContent = confirmLabel;
+
+  const stylesByLabel = new Map();
+  for (const [id, { label }] of Object.entries(stylePackages)) {
+    if (!stylesByLabel.has(label)) stylesByLabel.set(label, id);
+  }
+
+  options.replaceChildren(...Array.from(stylesByLabel, ([name, id]) => {
+    const option = document.createElement("label");
+    option.className = "version-plan-option";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "styleId";
+    input.value = id;
+    input.checked = id === currentStyleId;
+    const cover = document.createElement("img");
+    cover.src = `./assets/style-covers/${id}.jpg`;
+    cover.alt = "";
+    cover.loading = "lazy";
+    const label = document.createElement("span");
+    label.textContent = name;
+    option.append(input, cover, label);
+    return option;
+  }));
+  dialog.returnValue = "";
+  const selectedStyle = () => new FormData(form).get("styleId");
+  confirm.disabled = !selectedStyle();
+  form.addEventListener("change", () => { confirm.disabled = !selectedStyle(); }, { signal });
+  form.addEventListener("submit", event => {
+    if (event.submitter?.value === "cancel") return;
+    event.preventDefault();
+    const styleId = selectedStyle();
+    if (styleId) dialog.close(styleId);
+  }, { signal });
+
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => {
+      events.abort();
+      resolve(Object.hasOwn(stylePackages, dialog.returnValue) ? dialog.returnValue : null);
+    }, { once: true });
+    dialog.showModal();
+    options.scrollTop = 0;
+    options.querySelector("input:checked")?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function createVersionEntry(sample, source) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "version-create";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "version-card version-create-card add-project-card";
+  button.innerHTML = `
+    <img class="version-create-cover" src="./assets/showcase/new-plan-cover-cream.jpg" alt="" loading="lazy" />
+    <span class="version-create-copy">
+      <span class="app-nav-create-icon" aria-hidden="true">＋</span>
+      <strong>新方案</strong>
+      <small>沿用户型图</small>
+    </span>
+  `;
+  const status = document.createElement("p");
+  status.className = "version-create-status";
+  status.setAttribute("role", "status");
+  wrapper.append(button, status);
+
+  const isCurrent = () => activeTab === "scheme-detail" && getActiveSchemePane() === "versions"
+    && getActiveSample()?.id === sample.id && getActiveSample()?.activeVersionId === source.id;
+
+  async function create(styleId) {
+    if (creatingSchemeVersion || !isCurrent()) return;
+    const resume = () => create(styleId);
+    if (!requireRealtimeLogin(resume)) return;
+    creatingSchemeVersion = true;
+    button.disabled = true;
+    delete status.dataset.error;
+    status.textContent = "正在创建新方案…";
+    let openingEditor = false;
+    const token = sessionStorage.getItem(REALTIME_SESSION_KEY);
+    const sessionIsCurrent = () => token === sessionStorage.getItem(REALTIME_SESSION_KEY);
+    const endpoint = `/realtime-projects/${sample.id}/versions`;
+
+    try {
+      let expectedActiveVersionId = sample.projectActiveVersionId;
+      if (sample.published) {
+        const owned = await requestRealtime(getRealtimeApiBaseUrl(), `${endpoint}/${source.id}`);
+        expectedActiveVersionId = owned.project.activeVersionId;
+      }
+      if (!sessionIsCurrent() || !isCurrent()) return;
+      const saved = await requestRealtime(getRealtimeApiBaseUrl(), endpoint, {
+        method: "POST",
+        body: { mode: "new-plan", styleId, expectedActiveVersionId },
+      });
+      if (!sessionIsCurrent()) return;
+      if (isCurrent()) {
+        status.textContent = `V${saved.version.number} 已保存，正在打开工作台…`;
+        window.location.assign(makeRealtimeStudioUrl(saved.project.id, saved.version.id));
+        openingEditor = true;
+        return;
+      }
+      const cached = availableSamples.find(entry => entry.id === sample.id);
+      if (cached && cached.projectActiveVersionId === expectedActiveVersionId) {
+        const { layout, ...entry } = saved.version;
+        cached.projectActiveVersionId = saved.project.activeVersionId;
+        cached.versions.unshift({ ...entry, ...realtimeVersionLabels(entry), scenes: [], layoutScene: null, deliverable: false });
+        if (activeTab === "scheme-detail" && getActiveSample() === cached) renderVersionPane(cached);
+      }
+    } catch (error) {
+      if (!sessionIsCurrent() || !isCurrent()) return;
+      if (error.status === 401) {
+        sessionStorage.removeItem(REALTIME_SESSION_KEY);
+        isAccountLoggedIn = resolveAccountLoginState();
+        applyAuthState();
+        status.textContent = "";
+        requireRealtimeLogin(resume);
+      } else {
+        status.dataset.error = "true";
+        status.textContent = sample.published && [403, 404].includes(error.status)
+          ? "此案例由项目所有者管理，请用所有者账号创建新方案。"
+          : error.message || "新方案创建失败，请稍后重试。";
+      }
+    } finally {
+      creatingSchemeVersion = false;
+      if (!openingEditor) {
+        button.disabled = false;
+        if (!status.dataset.error) status.textContent = "";
+      }
+    }
+  }
+  button.addEventListener("click", async () => {
+    if (creatingSchemeVersion || !isCurrent()) return;
+    const styleId = await choosePlanStyle();
+    if (styleId) await create(styleId);
+  });
+  return wrapper;
+}
+
 function renderVersionPane(sample) {
   if (!versionList) {
     return;
@@ -7814,12 +7957,38 @@ function renderVersionPane(sample) {
 
   const grid = document.createElement("div");
   grid.className = "version-grid";
+  const source = getActiveVersion(sample);
+  if (sample.realtime && source?.layoutScene) grid.append(createVersionEntry(sample, source));
+
   sample.versions.forEach((version) => {
     const card = document.createElement("button");
     card.type = "button";
-    card.className = version.id === sample.activeVersionId ? "version-card current" : "version-card";
+    const isCurrent = version.id === sample.activeVersionId;
+    card.className = isCurrent ? "version-card version-record current" : "version-card version-record";
+    if (isCurrent) card.setAttribute("aria-current", "true");
+    const styleId = Object.hasOwn(stylePackages, version.styleId) ? version.styleId : "";
+    const style = stylePackages[styleId]?.label || sample.style;
+    const cover = document.createElement("img");
+    cover.className = "version-record-cover";
+    cover.alt = "";
+    cover.loading = "lazy";
+    cover.dataset.versionStyle = style || "";
+    cover.dataset.styleId = styleId;
+    cover.dataset.roomPreview = getVersionRoomPreview(sample, version);
+    cover.addEventListener("error", () => {
+      if (!cover.dataset.roomPreview) {
+        cover.hidden = true;
+        return;
+      }
+      delete cover.dataset.roomPreview;
+      setVersionCover(cover);
+    });
+    setVersionCover(cover);
+    const copy = document.createElement("span");
+    copy.className = "version-record-copy";
     const label = document.createElement("span");
-    label.textContent = version.title;
+    label.className = "version-record-label";
+    label.textContent = [version.title, style].filter(Boolean).join(" · ");
     const title = document.createElement("strong");
     title.textContent = version.createdAt;
     const summary = document.createElement("p");
@@ -7835,7 +8004,8 @@ function renderVersionPane(sample) {
         ? `${qualityLabel}，应用 ${version.adjustments.length} 条调整，${version.scenes.length} 个场景。`
         : `${qualityLabel}，未额外调整，${version.scenes.length} 个场景。`;
     }
-    card.append(label, title, summary);
+    copy.append(label, title, summary);
+    card.append(cover, copy);
     card.addEventListener("click", () => {
       if (sample.published) { setSchemePane("preview"); return; }
       if (sample.realtime) { openRealtimeProject(sample.id, version.id).catch(showRealtimeProjectError); return; }
