@@ -499,7 +499,7 @@ function wallIrradianceField(model, input, liveRooms) {
   };
 }
 
-function applyWallShader(shader, texture) {
+function applyWallShader(shader, texture, neutralPaint) {
   shader.uniforms.sharedWallTexture = { value: texture };
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", "#include <common>\nattribute vec3 sharedWallAtlas;\nvarying vec3 vSharedWallAtlas;")
@@ -522,6 +522,7 @@ function applyWallShader(shader, texture) {
           vec3 baked = texture2D(sharedWallTexture, vSharedWallAtlas.xy).rgb;
           float floor = measuredBounceFloor(readSharedProbeBand(sharedProbeCell(vSharedProbePosition.xz), 0.0));
           baked = max(baked, vec3(floor));
+          ${neutralPaint ? "baked = balancePaintIrradiance(baked);" : ""}
           irradiance = mix(irradiance, baked + sharedWindowFill + sharedRoomBounce, bakedWeight);
           reflectedLight.directDiffuse *= 1.0 - bakedWeight;
         }
@@ -603,11 +604,20 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
       const hasWallMap = wallField?.materials.has(material);
       const sourceVisibility = Boolean(material.userData.floorOcclusion && ceilingLight);
       const offset = material.userData.probeSampleOffset;
+      const neutralPaint = Boolean(material.userData.neutralPaint);
       const previousCache = material.customProgramCacheKey;
       materials.set(material, { previous, previousCache });
-      material.customProgramCacheKey = () => `${cacheKey}:shared-irradiance-v2:${Number(Boolean(hasWallMap))}:${Number(scoped)}:${Boolean(offset)}:${sky.length}:${field.hasRoomBounce}:${sourceVisibility}`;
+      material.customProgramCacheKey = () => `${cacheKey}:shared-irradiance-v2:${Number(Boolean(hasWallMap))}:${Number(scoped)}:${Boolean(offset)}:${sky.length}:${field.hasRoomBounce}:${sourceVisibility}:${neutralPaint}`;
       material.onBeforeCompile = (shader, renderer) => {
         previous.call(material, shader, renderer);
+        if (neutralPaint) {
+          // Keep the measured luminance and shadows of the old bake while easing its amber cast.
+          shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
+            vec3 balancePaintIrradiance(vec3 light) {
+              float luminance = dot(light, vec3(0.2126, 0.7152, 0.0722));
+              return mix(light, vec3(luminance), 0.62);
+            }`);
+        }
         shader.uniforms.sharedProbeField = { value: field.texture };
         shader.uniforms.sharedRoomField = { value: field.roomTexture };
         shader.uniforms.sharedProbeBounds = { value: field.bounds };
@@ -678,10 +688,11 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
               #ifdef FLOOR_SOURCE_VISIBILITY
                 sharedWindowFill *= floorVisibility.x;
               #endif
-              irradiance += getSharedProbeIrradiance(geometryNormal) + sharedWindowFill + sharedRoomBounce;
+              vec3 measuredFill = getSharedProbeIrradiance(geometryNormal) + sharedWindowFill + sharedRoomBounce;
+              irradiance += ${neutralPaint ? "balancePaintIrradiance(measuredFill)" : "measuredFill"};
             #endif
           `);
-        if (hasWallMap) applyWallShader(shader, wallField.texture);
+        if (hasWallMap) applyWallShader(shader, wallField.texture, neutralPaint);
       };
       material.needsUpdate = true;
     }

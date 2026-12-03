@@ -93,11 +93,12 @@ function fitCove(THREE, model, nodes, lights) {
       : [x < center.x ? bounds.min.x + inset : bounds.max.x - inset, y, center.z];
     light.dimensions = [(alongX ? w : d) - 2 * (inset + radius), light.dimensions[1]];
     light.radiance *= 0.46;
+    light.color = [1, 0.96, 0.89];
   }
   const rim = roundedOutline(THREE, w, d, 0.01);
   const opening = roundedOutline(THREE, w - 2 * inset, d - 2 * inset, radius);
   rim.holes.push(new THREE.Path(opening.getPoints(16).reverse()));
-  const plaster = new THREE.MeshStandardMaterial({ color: 0xf3ece3, roughness: 0.94 });
+  const plaster = new THREE.MeshStandardMaterial({ color: 0xf8f5ef, roughness: 0.94 });
   const geometry = new THREE.ExtrudeGeometry(rim, { depth: 0.044, bevelEnabled: true,
     bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 3, curveSegments: 14 });
   geometry.rotateX(-Math.PI / 2);
@@ -108,6 +109,7 @@ function fitCove(THREE, model, nodes, lights) {
 
   // The concealed strip washes the lid above the reveal. The glow follows
   // the same rounded opening on all four sides, including the corners.
+  plaster.userData.neutralPaint = true;
   const ceiling = plaster.clone();
   const lidGeometry = new THREE.PlaneGeometry(w, d);
   lidGeometry.rotateX(Math.PI / 2);
@@ -125,7 +127,7 @@ function fitCove(THREE, model, nodes, lights) {
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         vec2 q = abs(covePoint) - coveHalf + coveRadius;
         float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - coveRadius;
-        totalEmissiveRadiance += vec3(0.64, 0.48, 0.33) * exp(-abs(edge + 0.012) / 0.065);`);
+        totalEmissiveRadiance += vec3(0.61, 0.55, 0.47) * exp(-abs(edge + 0.012) / 0.065);`);
   };
   lid.visible = dining.visible = oldLip.visible = false;
 }
@@ -258,7 +260,8 @@ async function fitSofaWall(THREE, layout, nodes) {
       const chalk = original.clone();
       chalk.name = "沙发墙 · 杏白矿物涂层";
       chalk.map = null;
-      chalk.color.setHex(0xf8f7f3);
+      chalk.color.setHex(0xf5efe6);
+      chalk.userData.neutralPaint = true;
       chalk.dithering = true;
       // Sample the room in front of this finish. A probe grid cell is about
       // as wide as the partition and can otherwise blend in the bedroom.

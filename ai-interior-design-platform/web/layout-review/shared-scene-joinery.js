@@ -50,6 +50,10 @@ export async function finishJoinery(THREE, model) {
     finishMaps('ivory-stone'), finishMaps('seat-twill',['color','normal'])]);
   const wood = new THREE.MeshStandardMaterial({name:'奶油风 · 清漆白橡木皮',...woodMaps,
     color:woodMaps.map ? 0xfffaf1 : 0xcebb9e, normalScale:new THREE.Vector2(.17,.17), roughness:.62});
+  const entranceWood = wood.clone();
+  entranceWood.name = "入户门 · 烟熏木纹";
+  entranceWood.color.setHex(woodMaps.map ? 0x887d75 : 0x70584b);
+  entranceWood.normalScale.setScalar(.09);
   const studyOak = wood.clone();
   studyOak.name = "儿童房 · 蜜白橡木";
   studyOak.normalScale.setScalar(.09);
@@ -70,7 +74,10 @@ export async function finishJoinery(THREE, model) {
     if (!mesh.isMesh || Array.isArray(mesh.material)) return;
     const name = mesh.userData.name || mesh.name;
     const old = mesh.material.name;
-    if (name === '儿童房 · 圆角床头' || name === '儿童房 · 杏色软包床架') {
+    if (name === 'Front door') {
+      mesh.material = entranceWood;
+      mapBoard(THREE, mesh, 2.3, true);
+    } else if (name === '儿童房 · 圆角床头' || name === '儿童房 · 杏色软包床架') {
       mesh.material = upholstery;
       mapBoard(THREE, mesh, .144, false);
     } else if (mesh.userData.studyOak || name.startsWith('儿童房 · 书椅腿')) {

@@ -332,13 +332,6 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     emitters.push({roomId:"entry",position:lightAt.toArray(),orientation:cabinet.getWorldQuaternion(new T.Quaternion()).multiply(tilt).toArray(),
       dimensions:[w-.12,.022],color:[1,.87,.70],radiance:16});
     turned(cabinet,glaze,-w*.24,sill+.025,.025,[[0,0],[.046,0],[.069,.014],[.075,.025],[.071,.026],[.054,.013],[0,.006]]);
-    const entryDoor=names.get("Front door");
-    if (entryDoor) {
-      entryDoor.geometry.computeBoundingBox();
-      const z=entryDoor.geometry.boundingBox.max.z;
-      rail(entryDoor,pulls,[0,.506,z],[0,.506,z+.006],.012);
-      rail(entryDoor,shadow,[0,.506,z+.006],[0,.506,z+.008],.006);
-    }
   }
 
   const rack = place("v2-guest-luggage-rack");
@@ -590,10 +583,59 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
 
   const entry = layout.rooms.find(room=>room.id==="entry");
   if (entry) {
+    const door = names.get("Front door");
+    if (door?.isMesh) {
+      const frameFinish = new T.MeshStandardMaterial({name:"入户门 · 暖石墨门套",color:0x443d38,roughness:.58});
+      const lockFinish = new T.MeshStandardMaterial({name:"入户门 · 哑光枪灰五金",color:0x25282a,roughness:.49,metalness:.32});
+      for (const name of ["Hinged door casing.006","Hinged door casing.007","Hinged door header.003"]) {
+        const trim = names.get(name);
+        if (trim?.isMesh) trim.material = frameFinish;
+      }
+      for (const name of ["Entry door escutcheon","Entry door lever"]) {
+        const part = names.get(name);
+        if (part) part.visible = false;
+      }
+
+      door.geometry.computeBoundingBox();
+      const {min,max} = door.geometry.boundingBox;
+      const face = max.z;
+      const lockX = min.x + .115;
+      const lockY = min.y + 1.04;
+      panel(door,lockFinish,lockX,lockY+.052,face+.008,.069,.327,.020,.014);
+      panel(door,frameFinish,lockX,lockY+.142,face+.02,.036,.064,.006,.007);
+      rail(door,lockFinish,[lockX,lockY,face+.018],[lockX,lockY,face+.068],.012);
+      rail(door,lockFinish,[lockX,lockY,face+.068],[lockX+.111,lockY,face+.068],.012,.009);
+      const viewerY = min.y + 1.53;
+      rail(door,frameFinish,[0,viewerY,face],[0,viewerY,face+.009],.011);
+      rail(door,lockFinish,[0,viewerY,face+.009],[0,viewerY,face+.011],.006);
+    }
+
     const bound = new T.Box2().setFromPoints(entry.polygon.map(([x,z])=>new T.Vector2(x,z)));
     const midpoint = bound.getCenter(new T.Vector2());
+    const wallFinish = source.get("Warm white mineral plaster")?.clone();
+    if (wallFinish) {
+      wallFinish.name = "客餐厅与玄关 · 暖白矿物漆";
+      wallFinish.color.setHex(0xf5efe6);
+      wallFinish.map = null;
+      wallFinish.userData.neutralPaint = true;
+      for (const name of [
+        "外墙.002", "外墙.003", "V2 architecture · wall wall_009",
+        "V2 architecture · wall wall_012", "V2 architecture · wall wall_012.001",
+        "Above front-door", "Above kitchen-entry", "Above kitchen-dining",
+        "室内分隔.005", "室内分隔.007", "室内分隔.008", "室内分隔.009",
+        "室内分隔.010", "室内分隔.012", "室内分隔.013", "室内分隔.014", "室内分隔.015",
+      ]) {
+        const surface = names.get(name);
+        if (surface?.isMesh) surface.material = wallFinish;
+      }
+    }
+
     const lid = names.get("玄关 ceiling");
-    if (lid) {
+    if (lid?.isMesh) {
+      lid.material = new T.MeshStandardMaterial({
+        name:"玄关 · 柔白顶漆",color:0xf9f7f3,roughness:.91,side:T.DoubleSide,
+      });
+      lid.material.userData.neutralPaint = true;
       const y = new T.Box3().setFromObject(lid).min.y;
       const fixture = new T.Group();
       fixture.name = "玄关 · 奶白玻璃吸顶灯";
@@ -606,7 +648,7 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
         [.12,-.056],[.125,-.043],[.12,-.032],[.102,-.025]]);
       emitters.push({roomId:"entry",position:[midpoint.x,y-.096,midpoint.y],
         orientation:[-Math.SQRT1_2,0,0,Math.SQRT1_2],dimensions:[.19,.19],
-        color:[1,.893,.745],radiance:11.5});
+        color:[1,.956,.884],radiance:12.3});
     }
   }
 
