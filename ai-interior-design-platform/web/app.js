@@ -754,7 +754,6 @@ function setRegistrationMode(active) {
   loginTitle.textContent = active ? "注册交换空间账号" : "登录交换空间";
   loginPasswordInput.value = "";
   loginPasswordInput.autocomplete = active ? "new-password" : "current-password";
-  loginPasswordInput.placeholder = active ? "设置 8 至 256 位密码" : "";
   loginConfirmation.value = "";
   confirmationField.hidden = !active;
   loginConfirmation.disabled = !active;
