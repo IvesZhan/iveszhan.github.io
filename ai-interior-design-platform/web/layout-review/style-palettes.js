@@ -1,14 +1,1 @@
-export const stylePalettes = {
-  cream: [0xf4e8d6, 0xc39770, 0xe4d5bf, 0xd8cfc0],
-  modern: [0xeeeae2, 0xae8e71, 0xcec8b8, 0x645b51],
-  wood: [0xeee4d5, 0xae7d52, 0xd3bfa8, 0x71573d],
-  wabi_sabi: [0xe6dac7, 0xab8b71, 0xc2b39e, 0x756556],
-  vintage: [0xece4d2, 0x9e6e4a, 0xd0b990, 0x604733],
-  modern_luxury: [0xf1eee6, 0xb3a28b, 0xd8d4c7, 0x655548],
-  italian: [0xe6e2d9, 0x9b816b, 0xbab0a3, 0x554b42],
-  new_chinese: [0xf1e8d8, 0x8e6547, 0xd9ccbc, 0x654a3b],
-  french: [0xf5eee3, 0xc29b75, 0xd8cbb7, 0x84735a],
-  scandinavian: [0xf4f0e6, 0xc5a176, 0xded8c9, 0x716451],
-  industrial: [0xded9cf, 0x886f5b, 0xb1ada4, 0x4f4e49],
-  american: [0xece1d2, 0xac7b59, 0xd2c2ad, 0x735846],
-};
+const x={cream:[16050390,12818288,14996927,14208960],modern:[15657698,11439729,13551800,6576977],wood:[15656149,11435346,13877160,7427901],wabi_sabi:[15129287,11242353,12759966,7693654],vintage:[15525074,10382922,13678992,6309683],modern_luxury:[15855334,11772555,14210247,6640968],italian:[15131353,10191211,12234915,5589826],new_chinese:[15853784,9332039,14273724,6638139],french:[16117475,12753781,14207927,8680282],scandinavian:[16052454,12951926,14604489,7431249],industrial:[14604751,8941403,11644324,5197385],american:[15524306,11303769,13812397,7559238]};export{x as stylePalettes};

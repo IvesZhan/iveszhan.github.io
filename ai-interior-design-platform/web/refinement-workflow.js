@@ -1,55 +1,25 @@
-import { loadLayoutScene } from "./layout-review/scene.js?v=studio-version-save";
-import { findWardrobeAccessRisks } from "./layout-review/realtime-scene.js?v=refinement-workflow";
-import { analyzeLayout } from "./layout-review/pascal.js";
+import{loadLayoutScene as b}from"./layout-review/scene.js?v=studio-version-save";import{findWardrobeAccessRisks as h}from"./layout-review/realtime-scene.js?v=refinement-workflow";import{analyzeLayout as g}from"./layout-review/pascal.js";const w=`\u5168\u5C4B\u7CBE\u4FEE\u4E0E\u590D\u6838\u6807\u51C6 \xB7 v1
 
-const reviewPrompt = `全屋精修与复核标准 · v1
+\u4EE5\u6240\u9009\u5236\u4F5C\u7248\u672C\u7684\u6237\u578B\u3001\u95E8\u7A97\u3001\u573A\u666F\u548C\u5DF2\u786E\u8BA4\u98CE\u683C\u4E3A\u57FA\u51C6\u3002\u7533\u8BF7\u8BF4\u660E\u662F\u8BBE\u8BA1\u8F93\u5165\u3002\u5148\u8BFB\u53D6\u5168\u90E8\u623F\u95F4\u3001\u76F8\u90BB\u5F00\u53E3\u3001\u5173\u952E\u5BB6\u5177\u548C\u5DF2\u6709\u673A\u4F4D\uFF0C\u5217\u51FA\u5DF2\u63D0\u4F9B\u3001\u7F3A\u5931\u6216\u4E92\u76F8\u51B2\u7A81\u7684\u6750\u6599\u3002\u56FE\u4E0A\u65E0\u6CD5\u5224\u65AD\u7684\u5C3A\u5BF8\u3001\u5B89\u88C5\u505A\u6CD5\u548C\u5F00\u5411\u6807\u4E3A\u5F85\u6838\u9A8C\uFF0C\u4FDD\u7559\u771F\u5B9E\u7ED3\u6784\u4E0E\u7248\u672C\u5173\u7CFB\u3002
 
-以所选制作版本的户型、门窗、场景和已确认风格为基准。申请说明是设计输入。先读取全部房间、相邻开口、关键家具和已有机位，列出已提供、缺失或互相冲突的材料。图上无法判断的尺寸、安装做法和开向标为待核验，保留真实结构与版本关系。
+\u6309\u7A7A\u95F4\u548C\u76F8\u90BB\u8282\u70B9\u68C0\u67E5\uFF1A
+1. \u786C\u88C5\u4E0E\u6536\u53E3\uFF1A\u5171\u9762\u5899\u3001\u9634\u9633\u89D2\u3001\u5706\u5F27\u5207\u7EBF\u3001\u5899\u9876\u5730\u4EA4\u63A5\u3001\u540A\u9876\u548C\u706F\u5E26\u7684\u8D77\u6B62\u3001\u95E8\u7A97\u6D1E\u53E3\u3001\u7A97\u6846\u5730\u8F68\u3001\u8E22\u811A\u7EBF\u3001\u95E8\u69DB\u548C\u94FA\u88C5\u5207\u6362\u3002\u68C0\u67E5\u6F0F\u7F1D\u3001\u5C16\u89D2\u3001\u9519\u53F0\u3001\u91CD\u9762\u3001\u4EAE\u8FB9\u4E0E\u6750\u8D28\u7A81\u53D8\uFF0C\u533A\u5206\u6709\u610F\u7559\u7F1D\u548C\u9519\u8BEF\u65AD\u5F00\u3002
+2. \u5BB6\u5177\u4E0E\u4F7F\u7528\uFF1A\u6838\u5BF9\u6570\u91CF\u3001\u65B9\u5411\u3001\u6BD4\u4F8B\u3001\u652F\u6491\u548C\u8D34\u5899\u5173\u7CFB\u3002\u5E8A\u5934\u677F\u3001\u5E8A\u67B6\u4E0E\u5E8A\u57AB\u8981\u6838\u5BF9\u6A2A\u5411\u5C3A\u5BF8\u548C\u5BF9\u4E2D\uFF0C\u9047\u5230\u7A81\u51FA\u6216\u60AC\u7A7A\u7684\u8F6E\u5ED3\uFF0C\u4ECE\u6B63\u89C6\u53CA\u659C\u4FA7\u89C6\u89D2\u590D\u6838\u771F\u5B9E\u8FB9\u7EBF\u548C\u63A5\u89E6\u9634\u5F71\u3002\u68C0\u67E5\u623F\u95E8\u3001\u79FB\u95E8\u3001\u67DC\u95E8\u3001\u62BD\u5C49\u548C\u5BB6\u7535\u7684\u771F\u5B9E\u5F00\u5408\uFF0C\u6905\u5B50\u62C9\u51FA\u3001\u5750\u4E0B\u3001\u5E8A\u8FB9\u3001\u67DC\u524D\u548C\u5DE5\u4F5C\u533A\u7684\u4F7F\u7528\u51C0\u7A7A\u3002\u68C0\u67E5\u5BB6\u5177\u4E92\u7A7F\u3001\u6321\u7A97\u6321\u95E8\u3001\u79BB\u5730\u60AC\u7A7A\u548C\u5C0F\u4EF6\u7A7F\u63D2\u3002\u8FD1\u4F3C\u5360\u4F4D\u68C0\u6D4B\u53EA\u4F5C\u4E3A\u7EBF\u7D22\u3002
+3. \u914D\u8272\u4E0E\u7167\u660E\uFF1A\u5BF9\u7167\u5DF2\u786E\u8BA4\u7684\u4E3B\u8F85\u8272\u3001\u6728\u8272\u548C\u9970\u9762\u3002\u540C\u4E00\u8FDE\u7EED\u5899\u4F53\u7528\u540C\u4E00\u6750\u6599\uFF0C\u623F\u95F4\u5DEE\u5F02\u5728\u95E8\u6D1E\u6216\u8BBE\u8BA1\u5206\u754C\u8FC7\u6E21\u3002\u68C0\u67E5\u5899\u9876\u5173\u7CFB\u3001\u706F\u5149\u8272\u6E29\u3001\u65E5\u7167\u65B9\u5411\u3001\u53CD\u5C04\u3001\u9634\u5F71\u548C\u8D34\u56FE\u5C3A\u5EA6\u3002\u7528\u540C\u673A\u4F4D\u3001\u540C\u66DD\u5149\u770B\u9884\u89C8\u4E0E\u6F2B\u6E38\uFF0C\u5224\u65AD\u5B9E\u9645\u6750\u8D28\u548C\u53D7\u5149\u7684\u533A\u522B\u3002
+4. \u5206\u7A7A\u95F4\u4F7F\u7528\uFF1A\u7384\u5173\u6838\u5BF9\u5165\u6237\u95E8\u53CA\u95E8\u5957\u3001\u978B\u67DC\u4E0E\u6362\u978B\u4F4D\u3002\u5BA2\u9910\u5385\u6838\u5BF9\u6C99\u53D1\u7535\u89C6\u3001\u8336\u51E0\u3001\u5730\u6BEF\u548C\u9910\u6905\u901A\u9053\u3002\u53A8\u623F\u6838\u5BF9\u7076\u5177\u6CB9\u70DF\u673A\u3001\u53F0\u9762\u8F6C\u89D2\u3001\u540A\u67DC\u7A97\u6247\u3001\u9F99\u5934\u3001\u51B0\u7BB1\u53CA\u95E8\u6247\u3002\u5367\u5BA4\u6838\u5BF9\u5E8A\u8FB9\u3001\u8863\u67DC\u3001\u7A97\u5E18\u548C\u4E66\u684C\u3002\u536B\u751F\u95F4\u6838\u5BF9\u53F0\u76C6\u3001\u955C\u9762\u3001\u9A6C\u6876\u3001\u6DCB\u6D74\u53CA\u5E72\u6E7F\u8FB9\u754C\u3002\u6D17\u6652\u533A\u6838\u5BF9\u79FB\u95E8\u3001\u7A97\u8F68\u3001\u6D17\u8863\u673A\u5F00\u95E8\u548C\u667E\u8863\u67B6\u3002
+5. \u8868\u73B0\u4E0E\u4E00\u81F4\u6027\uFF1A\u540C\u4E00\u7248\u672C\u7684\u6A21\u578B\u3001\u78B0\u649E\u3001\u53C2\u8003\u56FE\u548C\u7F29\u7565\u56FE\u4F7F\u7528\u540C\u4E00\u6446\u4F4D\u548C\u6750\u8D28\u3002\u5C40\u90E8\u51FA\u56FE\u6CBF\u7528\u539F\u673A\u4F4D\u548C\u900F\u89C6\uFF0C\u4FDD\u7559\u5BB6\u5177\u6570\u91CF\u3001\u623F\u95F4\u5173\u7CFB\u3001\u7A97\u5916\u65B9\u5411\u548C\u56FE\u50CF\u6BD4\u4F8B\u3002\u6F2B\u6E38\u68C0\u67E5\u8FDB\u5165\u3001\u9000\u51FA\u548C\u8F6C\u52A8\u65F6\u7684\u7A7F\u5E2E\u4E0E\u95EA\u70C1\u3002
 
-按空间和相邻节点检查：
-1. 硬装与收口：共面墙、阴阳角、圆弧切线、墙顶地交接、吊顶和灯带的起止、门窗洞口、窗框地轨、踢脚线、门槛和铺装切换。检查漏缝、尖角、错台、重面、亮边与材质突变，区分有意留缝和错误断开。
-2. 家具与使用：核对数量、方向、比例、支撑和贴墙关系。床头板、床架与床垫要核对横向尺寸和对中，遇到突出或悬空的轮廓，从正视及斜侧视角复核真实边线和接触阴影。检查房门、移门、柜门、抽屉和家电的真实开合，椅子拉出、坐下、床边、柜前和工作区的使用净空。检查家具互穿、挡窗挡门、离地悬空和小件穿插。近似占位检测只作为线索。
-3. 配色与照明：对照已确认的主辅色、木色和饰面。同一连续墙体用同一材料，房间差异在门洞或设计分界过渡。检查墙顶关系、灯光色温、日照方向、反射、阴影和贴图尺度。用同机位、同曝光看预览与漫游，判断实际材质和受光的区别。
-4. 分空间使用：玄关核对入户门及门套、鞋柜与换鞋位。客餐厅核对沙发电视、茶几、地毯和餐椅通道。厨房核对灶具油烟机、台面转角、吊柜窗扇、龙头、冰箱及门扇。卧室核对床边、衣柜、窗帘和书桌。卫生间核对台盆、镜面、马桶、淋浴及干湿边界。洗晒区核对移门、窗轨、洗衣机开门和晾衣架。
-5. 表现与一致性：同一版本的模型、碰撞、参考图和缩略图使用同一摆位和材质。局部出图沿用原机位和透视，保留家具数量、房间关系、窗外方向和图像比例。漫游检查进入、退出和转动时的穿帮与闪烁。
+\u5BF9\u6BCF\u4E2A\u623F\u95F4\u8BB0\u5F55\u7ED3\u8BBA\u548C\u8BC1\u636E\u673A\u4F4D\u3002\u6BCF\u4E2A\u95EE\u9898\u8BB0\u5F55\u300C\u623F\u95F4/\u76F8\u90BB\u7A7A\u95F4\u3001\u5BF9\u8C61 ID\u3001\u673A\u4F4D\u4E0E\u671D\u5411\u3001\u95EE\u9898\u4E0E\u8BC1\u636E\u3001\u7EA7\u522B\u3001\u4FEE\u590D\u6E90\u3001\u5F71\u54CD\u673A\u4F4D\u3001\u590D\u9A8C\u7ED3\u679C\u300D\u3002\u7EA7\u522B\u4E3A\u963B\u65AD\u3001\u660E\u663E\u7455\u75B5\u3001\u4F18\u5316\u5EFA\u8BAE\u3002\u72B6\u6001\u7528\u901A\u8FC7\u3001\u9700\u4FEE\u590D\u3001\u5F85\u6838\u9A8C\u3001\u6709\u610F\u8BBE\u8BA1\u6216\u4E0D\u9002\u7528\u3002\u7F3A\u5C11\u8BC1\u636E\u7684\u9879\u76EE\u4FDD\u7559\u5F85\u6838\u9A8C\u3002\u76F8\u540C\u6839\u56E0\u5408\u5E76\u5904\u7406\u3002
 
-对每个房间记录结论和证据机位。每个问题记录「房间/相邻空间、对象 ID、机位与朝向、问题与证据、级别、修复源、影响机位、复验结果」。级别为阻断、明显瑕疵、优化建议。状态用通过、需修复、待核验、有意设计或不适用。缺少证据的项目保留待核验。相同根因合并处理。
+\u5148\u4FEE\u4E3B\u573A\u666F\u7684\u51E0\u4F55\u3001\u67DC\u4F53\u5C3A\u5BF8\u3001\u78B0\u649E\u3001\u6750\u8D28\u6216\u706F\u5149\uFF0C\u518D\u66F4\u65B0\u53D7\u5F71\u54CD\u7684\u56FE\u7247\u3002\u53EA\u5728\u7ED3\u6784\u6B63\u786E\u3001\u7F3A\u9677\u4EC5\u5B58\u5728\u4E8E\u56FE\u7247\u65F6\u505A\u5C0F\u8303\u56F4\u906E\u7F69\u4FEE\u8865\u3002\u95ED\u5408\u5899\u89D2\u4ECE\u76F8\u90BB\u7A7A\u95F4\u53CC\u5411\u770B\uFF0C\u6309\u5E73\u89C6\u3001\u62AC\u5934\u3001\u4F4E\u5934\u67E5\u6574\u6761\u63A5\u7F1D\uFF1B\u5F00\u5408\u4E0E\u51C0\u8DDD\u5B9E\u9645\u64CD\u4F5C\u9A8C\u8BC1\uFF1B\u914D\u8272\u548C\u9053\u5177\u7528\u540C\u673A\u4F4D\u524D\u540E\u5BF9\u7167\u3002\u6700\u540E\u904D\u5386\u4E3B\u8981\u52A8\u7EBF\u5E76\u68C0\u67E5\u7248\u672C\u3001\u56FE\u7247\u548C\u7F29\u7565\u56FE\u662F\u5426\u4E00\u81F4\u3002\u963B\u65AD\u548C\u660E\u663E\u7455\u75B5\u5173\u95ED\u540E\u518D\u4EA4\u4ED8\uFF0C\u5F71\u54CD\u7ED3\u6784\u6216\u5B9E\u9645\u4F7F\u7528\u4E14\u6682\u65F6\u65E0\u6CD5\u786E\u8BA4\u7684\u95EE\u9898\u8981\u4EA4\u7531\u8BBE\u8BA1\u5E08\u5904\u7406\u3002`;async function k(a,i){const s=b(i.layout),c=new Map(s.rooms.map(o=>[o.id,o.name])),p=new Map(s.openings.map(o=>[o.id,o.name])),r=(o,n)=>`${o.get(n)||n}\uFF08${n}\uFF09`,m=o=>Number.isFinite(o)?`${Math.round(o*1e3)} mm`:"\u672A\u77E5",l=o=>o?`\uFF0C\u4F4D\u7F6E ${o.map(n=>n.toFixed(2)).join(" / ")} m`:"",$=o=>o.length?`\uFF0C\u76F8\u5173\u7269\u4F53 ${o.map(n=>`${n.name}\uFF08${n.id}\uFF09`).join("\u3001")}`:"",d=JSON.stringify({\u6848\u4F8B:a.projectTitle,\u8303\u56F4:a.roomName||"\u5168\u5C4B",\u98CE\u683C:a.styleName,\u6765\u6E90\u7248\u672C:`V${a.versionNumber} \u4FEE\u8BA2 ${a.revision}`,\u5236\u4F5C\u7248\u672C:`V${i.number} \u4FEE\u8BA2 ${i.revision}\uFF08${i.id}\uFF09`,\u7533\u8BF7\u8BF4\u660E:a.brief},null,2),e=[];try{const o=await g(s);for(const n of o.routes.filter(t=>t.status!=="clear"))e.push(`- \u52A8\u7EBF ${r(c,n.roomId)}\uFF0C${n.reason||{narrow:"\u51C0\u8DDD\u504F\u7A84",unreachable:"\u5E73\u9762\u52A8\u7EBF\u672A\u8FDE\u901A"}[n.status]}\uFF0C\u51C0\u5BBD ${m(n.widthM)}${l(n.point)}${$(n.obstacles)}\u3002`);for(const n of o.openings.filter(t=>t.status!=="clear")){const t={blocked:"\u6D1E\u53E3\u53D7\u963B","partially-blocked":"\u6D1E\u53E3\u90E8\u5206\u53D7\u963B",narrow:"\u51C0\u5BBD\u504F\u7A84"}[n.clearanceStatus],f=n.swingStatus==="limited"?`\u95E8\u6247\u5F00\u5408\u53D7\u9650\uFF0C\u4F30\u7B97\u53EF\u5F00 ${n.angleDeg}\xB0`:null;e.push(`- \u95E8\u6D1E ${r(p,n.id)}\uFF0C${[t,f,n.reason].filter(Boolean).join("\uFF0C")}\uFF0C\u51C0\u5BBD ${m(n.widthM)}${l(n.point)}${$(n.blockers)}\u3002`)}e.push(...o.warnings.map(n=>`- \u5E03\u5C40\u68C0\u67E5\u8BF4\u660E ${n}`))}catch{e.push("- \u95E8\u6D1E\u548C\u52A8\u7EBF\u81EA\u52A8\u68C0\u67E5\u672A\u5B8C\u6210\uFF0C\u9700\u5728\u5DE5\u4F5C\u53F0\u8FD0\u884C\u7A7A\u95F4\u68C0\u67E5\u5E76\u590D\u6838\u3002")}for(const{cabinet:o,blockers:n,depthM:t}of h(s))e.push(`- ${r(c,o.roomId)}\u7684${o.name}\uFF08${o.id}\uFF09\u6B63\u524D\u65B9 ${m(t)} \u7B5B\u67E5\u8303\u56F4\u5185\u6709\u5BB6\u5177${$(n)}\u3002\u6838\u5BF9\u67DC\u95E8\u3001\u62BD\u5C49\u548C\u53D6\u7269\u7A7A\u95F4\u3002`);const u=s.rooms.filter(o=>!o.excludeFromRoutes).map(o=>r(c,o.id)).join("\u3001");return`${w}
 
-先修主场景的几何、柜体尺寸、碰撞、材质或灯光，再更新受影响的图片。只在结构正确、缺陷仅存在于图片时做小范围遮罩修补。闭合墙角从相邻空间双向看，按平视、抬头、低头查整条接缝；开合与净距实际操作验证；配色和道具用同机位前后对照。最后遍历主要动线并检查版本、图片和缩略图是否一致。阻断和明显瑕疵关闭后再交付，影响结构或实际使用且暂时无法确认的问题要交由设计师处理。`;
+\u7533\u8BF7\u548C\u7248\u672C\u8D44\u6599
+${d}
 
-export async function buildRefinementWorksheet(request, version) {
-  const layout = loadLayoutScene(version.layout);
-  const roomNames = new Map(layout.rooms.map(room => [room.id, room.name]));
-  const openingNames = new Map(layout.openings.map(opening => [opening.id, opening.name]));
-  const name = (names, id) => `${names.get(id) || id}（${id}）`;
-  const width = value => Number.isFinite(value) ? `${Math.round(value * 1000)} mm` : "未知";
-  const position = point => point ? `，位置 ${point.map(value => value.toFixed(2)).join(" / ")} m` : "";
-  const obstacles = items => items.length ? `，相关物体 ${items.map(item => `${item.name}（${item.id}）`).join("、")}` : "";
-  const metadata = JSON.stringify({
-    案例: request.projectTitle, 范围: request.roomName || "全屋", 风格: request.styleName,
-    来源版本: `V${request.versionNumber} 修订 ${request.revision}`,
-    制作版本: `V${version.number} 修订 ${version.revision}（${version.id}）`,
-    申请说明: request.brief,
-  }, null, 2);
+\u5957\u5185\u7A7A\u95F4
+${u}
 
-  const findings = [];
-  try {
-    const audit = await analyzeLayout(layout);
-    for (const route of audit.routes.filter(route => route.status !== "clear")) {
-      findings.push(`- 动线 ${name(roomNames, route.roomId)}，${route.reason || { narrow: "净距偏窄", unreachable: "平面动线未连通" }[route.status]}，净宽 ${width(route.widthM)}${position(route.point)}${obstacles(route.obstacles)}。`);
-    }
-    for (const opening of audit.openings.filter(opening => opening.status !== "clear")) {
-      const clearance = { blocked: "洞口受阻", "partially-blocked": "洞口部分受阻", narrow: "净宽偏窄" }[opening.clearanceStatus];
-      const swing = opening.swingStatus === "limited" ? `门扇开合受限，估算可开 ${opening.angleDeg}°` : null;
-      findings.push(`- 门洞 ${name(openingNames, opening.id)}，${[clearance, swing, opening.reason].filter(Boolean).join("，")}，净宽 ${width(opening.widthM)}${position(opening.point)}${obstacles(opening.blockers)}。`);
-    }
-    findings.push(...audit.warnings.map(warning => `- 布局检查说明 ${warning}`));
-  } catch {
-    findings.push("- 门洞和动线自动检查未完成，需在工作台运行空间检查并复核。");
-  }
-  for (const { cabinet, blockers, depthM } of findWardrobeAccessRisks(layout)) {
-    findings.push(`- ${name(roomNames, cabinet.roomId)}的${cabinet.name}（${cabinet.id}）正前方 ${width(depthM)} 筛查范围内有家具${obstacles(blockers)}。核对柜门、抽屉和取物空间。`);
-  }
-  const rooms = layout.rooms.filter(room => !room.excludeFromRoutes).map(room => name(roomNames, room.id)).join("、");
-  return `${reviewPrompt}\n\n申请和版本资料\n${metadata}\n\n套内空间\n${rooms}\n\n本次平面初筛线索\n${findings.join("\n") || "当前平面初筛无待核验项，继续完成家具、材质、连接处和画面复核。"}\n`;
-}
+\u672C\u6B21\u5E73\u9762\u521D\u7B5B\u7EBF\u7D22
+${e.join(`
+`)||"\u5F53\u524D\u5E73\u9762\u521D\u7B5B\u65E0\u5F85\u6838\u9A8C\u9879\uFF0C\u7EE7\u7EED\u5B8C\u6210\u5BB6\u5177\u3001\u6750\u8D28\u3001\u8FDE\u63A5\u5904\u548C\u753B\u9762\u590D\u6838\u3002"}
+`}export{k as buildRefinementWorksheet};

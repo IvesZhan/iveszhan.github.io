@@ -1,15 +1,4 @@
-import * as THREE from "./vendor/three.module.min.js";
-import { LOCAL_SPECULAR_MAPS_END } from "./shared-scene-specular.js";
-
-const upward = new THREE.Vector3(0, 1, 0);
-const projectionToTexture = new THREE.Matrix4().set(
-  0.5, 0, 0, 0.5,
-  0, 0.5, 0, 0.5,
-  0, 0, 0.5, 0.5,
-  0, 0, 0, 1,
-);
-
-const fragment = `
+import*as t from"./vendor/three.module.min.js";import{LOCAL_SPECULAR_MAPS_END as P}from"./shared-scene-specular.js";const v=new t.Vector3(0,1,0),j=new t.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1),_=`
   varying vec4 vFloorReflection;
   uniform sampler2D sharedFloorImage;
   uniform float sharedFloorVisible;
@@ -30,146 +19,11 @@ const fragment = `
       coatRadiance = mix(coatRadiance, floorCoat, visibility);
     #endif
   }
-`;
-
-export function createSharedFloorReflection(model) {
-  const receivers = [];
-  const materials = new Set();
-  const bounds = new THREE.Box3();
-  model.updateMatrixWorld(true);
-  model.traverse((object) => {
-    if (!object.isMesh) return;
-    const polished = [].concat(object.material).filter(
-      (material) => material.isMeshStandardMaterial && material.userData.shared_surface_role === "polished_floor",
-    );
-    if (!polished.length) return;
-    polished.forEach((material) => materials.add(material));
-    receivers.push(object);
-    bounds.expandByObject(object);
-  });
-  if (!receivers.length || bounds.isEmpty() || bounds.max.y - bounds.min.y > 0.08) return null;
-
-  const target = new THREE.WebGLRenderTarget(1, 1, {
-    type: THREE.HalfFloatType,
-    minFilter: THREE.LinearMipmapLinearFilter,
-    magFilter: THREE.LinearFilter,
-    generateMipmaps: true,
-  });
-  const textureProjection = { value: new THREE.Matrix4() };
-  const visible = { value: 0 };
-  const mirror = new THREE.PerspectiveCamera();
-  const planeHeight = bounds.max.y;
-  const clipPlane = new THREE.Plane();
-  const clip = new THREE.Vector4();
-  const farCorner = new THREE.Vector4();
-  const forward = new THREE.Vector3();
-  const look = new THREE.Vector3();
-  const frustum = new THREE.Frustum();
-  const projection = new THREE.Matrix4();
-  const previousMaterials = new Map();
-  for (const material of materials) {
-    const compile = material.onBeforeCompile;
-    const program = material.customProgramCacheKey;
-    const cacheKey = program.call(material);
-    previousMaterials.set(material, { compile, program });
-    material.customProgramCacheKey = () => `${cacheKey}:shared-floor-reflection-v2`;
-    material.onBeforeCompile = (shader, renderer) => {
-      compile.call(material, shader, renderer);
-      shader.uniforms.sharedFloorProjection = textureProjection;
-      shader.uniforms.sharedFloorImage = { value: target.texture };
-      shader.uniforms.sharedFloorVisible = visible;
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>
+`;function L(g){const s=[],M=new Set,c=new t.Box3;if(g.updateMatrixWorld(!0),g.traverse(e=>{if(!e.isMesh)return;const a=[].concat(e.material).filter(o=>o.isMeshStandardMaterial&&o.userData.shared_surface_role==="polished_floor");a.length&&(a.forEach(o=>M.add(o)),s.push(e),c.expandByObject(e))}),!s.length||c.isEmpty()||c.max.y-c.min.y>.08)return null;const p=new t.WebGLRenderTarget(1,1,{type:t.HalfFloatType,minFilter:t.LinearMipmapLinearFilter,magFilter:t.LinearFilter,generateMipmaps:!0}),h={value:new t.Matrix4},d={value:0},r=new t.PerspectiveCamera,y=c.max.y,u=new t.Plane,l=new t.Vector4,R=new t.Vector4,F=new t.Vector3,C=new t.Vector3,S=new t.Frustum,w=new t.Matrix4,b=new Map;for(const e of M){const a=e.onBeforeCompile,o=e.customProgramCacheKey,i=o.call(e);b.set(e,{compile:a,program:o}),e.customProgramCacheKey=()=>`${i}:shared-floor-reflection-v2`,e.onBeforeCompile=(n,x)=>{a.call(e,n,x),n.uniforms.sharedFloorProjection=h,n.uniforms.sharedFloorImage={value:p.texture},n.uniforms.sharedFloorVisible=d,n.vertexShader=n.vertexShader.replace("#include <common>",`#include <common>
           varying vec4 vFloorReflection;
-          uniform mat4 sharedFloorProjection;`)
-        .replace("#include <worldpos_vertex>", `#include <worldpos_vertex>
-          vFloorReflection = sharedFloorProjection * modelMatrix * vec4(transformed, 1.0);`);
-      const lightMaps = shader.fragmentShader.includes(LOCAL_SPECULAR_MAPS_END)
-        ? LOCAL_SPECULAR_MAPS_END
-        : "#include <lights_fragment_maps>";
-      shader.fragmentShader = shader.fragmentShader
-        .replace("void main() {", `${fragment}\nvoid main() {`)
-        .replace(lightMaps, `${lightMaps}
+          uniform mat4 sharedFloorProjection;`).replace("#include <worldpos_vertex>",`#include <worldpos_vertex>
+          vFloorReflection = sharedFloorProjection * modelMatrix * vec4(transformed, 1.0);`);const f=n.fragmentShader.includes(P)?P:"#include <lights_fragment_maps>";n.fragmentShader=n.fragmentShader.replace("void main() {",`${_}
+void main() {`).replace(f,`${f}
           #if defined(RE_IndirectSpecular)
             blendFloorRadiance(material, normal, nonPerturbedNormal, radiance, clearcoatRadiance);
-          #endif`);
-    };
-    material.needsUpdate = true;
-  }
-
-  return {
-    async prepare(renderer, world, camera) {
-      // Offscreen passes have a linear output shader, distinct from the canvas.
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(target);
-      try {
-        await renderer.compileAsync(world, camera);
-      } finally {
-        renderer.setRenderTarget(previous);
-      }
-    },
-    suppress() {
-      visible.value = 0;
-    },
-    resize(width, height) {
-      const scale = Math.min(0.56, 768 / Math.max(width, height));
-      target.setSize(Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale)));
-    },
-
-    capture(renderer, world, camera) {
-      visible.value = 0;
-      camera.updateMatrixWorld();
-      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      if (camera.position.y <= planeHeight ||
-          !frustum.setFromProjectionMatrix(projection).intersectsBox(bounds)) return;
-
-      mirror.position.copy(camera.position);
-      mirror.position.y = 2 * planeHeight - mirror.position.y;
-      camera.getWorldDirection(forward).reflect(upward);
-      mirror.up.copy(upward).applyQuaternion(camera.quaternion).reflect(upward);
-      mirror.lookAt(look.copy(mirror.position).add(forward));
-      mirror.far = camera.far;
-      mirror.updateMatrixWorld(true);
-      mirror.projectionMatrix.copy(camera.projectionMatrix);
-      textureProjection.value.copy(projectionToTexture)
-        .multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
-
-      // Move the reflection camera’s near plane to the floor. The original
-      // camera and all furniture matrices remain untouched.
-      clipPlane.set(upward, -planeHeight - 0.002).applyMatrix4(mirror.matrixWorldInverse);
-      clip.set(clipPlane.normal.x, clipPlane.normal.y, clipPlane.normal.z, clipPlane.constant);
-      const elements = mirror.projectionMatrix.elements;
-      farCorner.set(
-        (Math.sign(clip.x) + elements[8]) / elements[0],
-        (Math.sign(clip.y) + elements[9]) / elements[5],
-        -1,
-        (1 + elements[10]) / elements[14],
-      );
-      const divisor = clip.dot(farCorner);
-      if (Math.abs(divisor) < 0.00001) return;
-      clip.multiplyScalar(2 / divisor);
-      [elements[2], elements[6], elements[10], elements[14]] = [clip.x, clip.y, clip.z + 1, clip.w];
-      mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
-
-      const currentTarget = renderer.getRenderTarget();
-      const currentVisibility = receivers.map((receiver) => receiver.visible);
-      receivers.forEach((receiver) => { receiver.visible = false; });
-      try {
-        renderer.setRenderTarget(target);
-        renderer.render(world, mirror);
-        visible.value = 1;
-      } finally {
-        renderer.setRenderTarget(currentTarget);
-        receivers.forEach((receiver, index) => { receiver.visible = currentVisibility[index]; });
-      }
-    },
-
-    dispose() {
-      target.dispose();
-      for (const [material, { compile, program }] of previousMaterials) {
-        material.onBeforeCompile = compile;
-        material.customProgramCacheKey = program;
-      }
-    },
-  };
-}
+          #endif`)},e.needsUpdate=!0}return{async prepare(e,a,o){const i=e.getRenderTarget();e.setRenderTarget(p);try{await e.compileAsync(a,o)}finally{e.setRenderTarget(i)}},suppress(){d.value=0},resize(e,a){const o=Math.min(.56,768/Math.max(e,a));p.setSize(Math.max(2,Math.round(e*o)),Math.max(2,Math.round(a*o)))},capture(e,a,o){if(d.value=0,o.updateMatrixWorld(),w.multiplyMatrices(o.projectionMatrix,o.matrixWorldInverse),o.position.y<=y||!S.setFromProjectionMatrix(w).intersectsBox(c))return;r.position.copy(o.position),r.position.y=2*y-r.position.y,o.getWorldDirection(F).reflect(v),r.up.copy(v).applyQuaternion(o.quaternion).reflect(v),r.lookAt(C.copy(r.position).add(F)),r.far=o.far,r.updateMatrixWorld(!0),r.projectionMatrix.copy(o.projectionMatrix),h.value.copy(j).multiply(r.projectionMatrix).multiply(r.matrixWorldInverse),u.set(v,-y-.002).applyMatrix4(r.matrixWorldInverse),l.set(u.normal.x,u.normal.y,u.normal.z,u.constant);const i=r.projectionMatrix.elements;R.set((Math.sign(l.x)+i[8])/i[0],(Math.sign(l.y)+i[9])/i[5],-1,(1+i[10])/i[14]);const n=l.dot(R);if(Math.abs(n)<1e-5)return;l.multiplyScalar(2/n),[i[2],i[6],i[10],i[14]]=[l.x,l.y,l.z+1,l.w],r.projectionMatrixInverse.copy(r.projectionMatrix).invert();const x=e.getRenderTarget(),f=s.map(m=>m.visible);s.forEach(m=>{m.visible=!1});try{e.setRenderTarget(p),e.render(a,r),d.value=1}finally{e.setRenderTarget(x),s.forEach((m,T)=>{m.visible=f[T]})}},dispose(){p.dispose();for(const[e,{compile:a,program:o}]of b)e.onBeforeCompile=a,e.customProgramCacheKey=o}}}export{L as createSharedFloorReflection};

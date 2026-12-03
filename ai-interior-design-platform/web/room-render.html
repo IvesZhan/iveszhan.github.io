@@ -1,16 +1,1 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <title>返回方案 · 交换空间</title>
-  <script>
-    const previous = new URLSearchParams(location.search);
-    const target = new URL("./", location.href);
-    for (const key of ["project", "version"]) {
-      if (previous.has(key)) target.searchParams.set(key, previous.get(key));
-    }
-    location.replace(target.href);
-  </script>
-</head>
-<body><a href="./">返回案例库</a></body>
-</html>
+<!doctype html> <html lang="zh-CN"> <head> <meta charset="utf-8"> <title>返回方案 · 交换空间</title> <script>const previous=new URLSearchParams(location.search),target=new URL("./",location.href);for(const e of["project","version"])previous.has(e)&&target.searchParams.set(e,previous.get(e));location.replace(target.href);</script> </head> <body><a href="./">返回案例库</a></body> </html>

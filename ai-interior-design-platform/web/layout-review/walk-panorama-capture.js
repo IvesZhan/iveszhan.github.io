@@ -1,24 +1,4 @@
-import * as THREE from "./vendor/three.module.min.js";
-
-const toneMappingFunctions = new Map([
-  [THREE.LinearToneMapping, "LinearToneMapping"],
-  [THREE.ReinhardToneMapping, "ReinhardToneMapping"],
-  [THREE.CineonToneMapping, "CineonToneMapping"],
-  [THREE.ACESFilmicToneMapping, "ACESFilmicToneMapping"],
-  [THREE.AgXToneMapping, "AgXToneMapping"],
-  [THREE.NeutralToneMapping, "NeutralToneMapping"],
-]);
-
-function projectionMaterial(texture, yaw, renderer) {
-  const toneMapping = toneMappingFunctions.get(renderer.toneMapping);
-  return new THREE.RawShaderMaterial({
-    name: "WalkPanoramaProjection",
-    uniforms: {
-      sceneCube: { value: texture },
-      yaw: { value: yaw },
-      toneMappingExposure: { value: renderer.toneMappingExposure },
-    },
-    vertexShader: `
+import*as a from"./vendor/three.module.min.js";const F=new Map([[a.LinearToneMapping,"LinearToneMapping"],[a.ReinhardToneMapping,"ReinhardToneMapping"],[a.CineonToneMapping,"CineonToneMapping"],[a.ACESFilmicToneMapping,"ACESFilmicToneMapping"],[a.AgXToneMapping,"AgXToneMapping"],[a.NeutralToneMapping,"NeutralToneMapping"]]);function R(e,i,n){const o=F.get(n.toneMapping);return new a.RawShaderMaterial({name:"WalkPanoramaProjection",uniforms:{sceneCube:{value:e},yaw:{value:i},toneMappingExposure:{value:n.toneMappingExposure}},vertexShader:`
       precision highp float;
       attribute vec3 position;
       attribute vec2 uv;
@@ -28,8 +8,7 @@ function projectionMaterial(texture, yaw, renderer) {
         panoramaUV = uv;
         gl_Position = vec4(position.xy, 0.0, 1.0);
       }
-    `,
-    fragmentShader: `
+    `,fragmentShader:`
       precision highp float;
       uniform samplerCube sceneCube;
       uniform float yaw;
@@ -44,103 +23,7 @@ function projectionMaterial(texture, yaw, renderer) {
         float horizontal = cos(latitude);
         vec3 ray = vec3(-sin(longitude) * horizontal, sin(latitude), -cos(longitude) * horizontal);
         vec3 color = textureCube(sceneCube, ray).rgb;
-        ${toneMapping ? `color = ${toneMapping}(color);` : ""}
+        ${o?`color = ${o}(color);`:""}
         gl_FragColor = sRGBTransferOETF(vec4(max(color, vec3(0.0)), 1.0));
       }
-    `,
-    blending: THREE.NoBlending,
-    depthTest: false,
-    depthWrite: false,
-  });
-}
-
-async function encodeJpeg(pixels, width, height) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) throw new Error("当前浏览器无法编码全景图片。");
-  try {
-    const data = new ImageData(new Uint8ClampedArray(pixels.buffer), width, height);
-    context.putImageData(data, 0, 0);
-    const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.94));
-    if (!jpeg || jpeg.type !== "image/jpeg") throw new Error("全景图片编码失败。");
-    return jpeg;
-  } finally {
-    canvas.width = canvas.height = 0;
-  }
-}
-
-export async function captureWalkPanorama(renderer, scene, { position, yaw, width = 4096 }) {
-  const location = position?.isVector3 ? position.toArray() : position;
-  if (!Array.isArray(location) || location.length !== 3 || !location.every(Number.isFinite) || !Number.isFinite(yaw)) {
-    throw new Error("当前视角没有可用的全景机位。");
-  }
-  if (!Number.isInteger(width) || width % 2 || width < 512 || width > 4096) {
-    throw new Error("全景图片宽度须为 512 至 4096 之间的偶数。");
-  }
-  const gl = renderer.getContext();
-  if (gl.isContextLost()) throw new Error("3D 画面正在恢复，请稍后再导出。");
-
-  const height = width / 2;
-  const faceSize = Math.ceil(width / 4);
-  if (width > renderer.capabilities.maxTextureSize || faceSize > renderer.capabilities.maxCubemapSize) {
-    throw new Error("当前设备的图形尺寸限制无法生成该全景。");
-  }
-  const cube = new THREE.WebGLCubeRenderTarget(faceSize, {
-    type: renderer.extensions.has("EXT_color_buffer_float") ? THREE.HalfFloatType : THREE.UnsignedByteType,
-    colorSpace: THREE.LinearSRGBColorSpace,
-    minFilter: THREE.LinearFilter,
-    magFilter: THREE.LinearFilter,
-    generateMipmaps: false,
-  });
-  const output = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false, colorSpace: THREE.NoColorSpace });
-  const material = projectionMaterial(cube.texture, yaw, renderer);
-  const geometry = new THREE.PlaneGeometry(2, 2);
-  const projected = new THREE.Mesh(geometry, material);
-  projected.frustumCulled = false;
-  const panorama = new THREE.Scene();
-  panorama.add(projected);
-  const camera = new THREE.CubeCamera(0.027, 100, cube);
-  camera.position.set(...location);
-  const pixels = new Uint8Array(width * height * 4);
-
-  const target = renderer.getRenderTarget();
-  const face = renderer.getActiveCubeFace();
-  const mip = renderer.getActiveMipmapLevel();
-  const xr = renderer.xr.enabled;
-  const autoClear = renderer.autoClear;
-  const autoClearColor = renderer.autoClearColor;
-  const autoClearDepth = renderer.autoClearDepth;
-  const { shadowMap } = renderer;
-  const updateShadows = shadowMap.autoUpdate;
-  const pendingShadows = shadowMap.needsUpdate;
-  try {
-    renderer.xr.enabled = false;
-    renderer.autoClear = renderer.autoClearColor = renderer.autoClearDepth = true;
-    shadowMap.autoUpdate = false;
-    shadowMap.needsUpdate = pendingShadows || updateShadows;
-    camera.update(renderer, scene);
-
-    renderer.setRenderTarget(output);
-    renderer.render(panorama, new THREE.Camera());
-    renderer.readRenderTargetPixels(output, 0, 0, width, height, pixels);
-    if (gl.isContextLost()) throw new Error("导出时 3D 画面中断，请恢复画面后重试。");
-    if (pixels[3] !== 255 || pixels[pixels.length - 1] !== 255) {
-      throw new Error("未能读取完整的全景画面，请重试。");
-    }
-  } finally {
-    renderer.setRenderTarget(target, face, mip);
-    renderer.xr.enabled = xr;
-    renderer.autoClear = autoClear;
-    renderer.autoClearColor = autoClearColor;
-    renderer.autoClearDepth = autoClearDepth;
-    shadowMap.autoUpdate = updateShadows;
-    shadowMap.needsUpdate = pendingShadows;
-    geometry.dispose();
-    material.dispose();
-    output.dispose();
-    cube.dispose();
-  }
-  return encodeJpeg(pixels, width, height);
-}
+    `,blending:a.NoBlending,depthTest:!1,depthWrite:!1})}async function A(e,i,n){const o=document.createElement("canvas");o.width=i,o.height=n;const t=o.getContext("2d",{alpha:!1});if(!t)throw new Error("\u5F53\u524D\u6D4F\u89C8\u5668\u65E0\u6CD5\u7F16\u7801\u5168\u666F\u56FE\u7247\u3002");try{const p=new ImageData(new Uint8ClampedArray(e.buffer),i,n);t.putImageData(p,0,0);const r=await new Promise(s=>o.toBlob(s,"image/jpeg",.94));if(!r||r.type!=="image/jpeg")throw new Error("\u5168\u666F\u56FE\u7247\u7F16\u7801\u5931\u8D25\u3002");return r}finally{o.width=o.height=0}}async function L(e,i,{position:n,yaw:o,width:t=4096}){const p=n?.isVector3?n.toArray():n;if(!Array.isArray(p)||p.length!==3||!p.every(Number.isFinite)||!Number.isFinite(o))throw new Error("\u5F53\u524D\u89C6\u89D2\u6CA1\u6709\u53EF\u7528\u7684\u5168\u666F\u673A\u4F4D\u3002");if(!Number.isInteger(t)||t%2||t<512||t>4096)throw new Error("\u5168\u666F\u56FE\u7247\u5BBD\u5EA6\u987B\u4E3A 512 \u81F3 4096 \u4E4B\u95F4\u7684\u5076\u6570\u3002");const r=e.getContext();if(r.isContextLost())throw new Error("3D \u753B\u9762\u6B63\u5728\u6062\u590D\uFF0C\u8BF7\u7A0D\u540E\u518D\u5BFC\u51FA\u3002");const s=t/2,m=Math.ceil(t/4);if(t>e.capabilities.maxTextureSize||m>e.capabilities.maxCubemapSize)throw new Error("\u5F53\u524D\u8BBE\u5907\u7684\u56FE\u5F62\u5C3A\u5BF8\u9650\u5236\u65E0\u6CD5\u751F\u6210\u8BE5\u5168\u666F\u3002");const u=new a.WebGLCubeRenderTarget(m,{type:e.extensions.has("EXT_color_buffer_float")?a.HalfFloatType:a.UnsignedByteType,colorSpace:a.LinearSRGBColorSpace,minFilter:a.LinearFilter,magFilter:a.LinearFilter,generateMipmaps:!1}),g=new a.WebGLRenderTarget(t,s,{depthBuffer:!1,colorSpace:a.NoColorSpace}),f=R(u.texture,o,e),C=new a.PlaneGeometry(2,2),h=new a.Mesh(C,f);h.frustumCulled=!1;const b=new a.Scene;b.add(h);const w=new a.CubeCamera(.027,100,u);w.position.set(...p);const c=new Uint8Array(t*s*4),v=e.getRenderTarget(),T=e.getActiveCubeFace(),M=e.getActiveMipmapLevel(),x=e.xr.enabled,E=e.autoClear,S=e.autoClearColor,U=e.autoClearDepth,{shadowMap:l}=e,y=l.autoUpdate,d=l.needsUpdate;try{if(e.xr.enabled=!1,e.autoClear=e.autoClearColor=e.autoClearDepth=!0,l.autoUpdate=!1,l.needsUpdate=d||y,w.update(e,i),e.setRenderTarget(g),e.render(b,new a.Camera),e.readRenderTargetPixels(g,0,0,t,s,c),r.isContextLost())throw new Error("\u5BFC\u51FA\u65F6 3D \u753B\u9762\u4E2D\u65AD\uFF0C\u8BF7\u6062\u590D\u753B\u9762\u540E\u91CD\u8BD5\u3002");if(c[3]!==255||c[c.length-1]!==255)throw new Error("\u672A\u80FD\u8BFB\u53D6\u5B8C\u6574\u7684\u5168\u666F\u753B\u9762\uFF0C\u8BF7\u91CD\u8BD5\u3002")}finally{e.setRenderTarget(v,T,M),e.xr.enabled=x,e.autoClear=E,e.autoClearColor=S,e.autoClearDepth=U,l.autoUpdate=y,l.needsUpdate=d,C.dispose(),f.dispose(),g.dispose(),u.dispose()}return A(c,t,s)}export{L as captureWalkPanorama};

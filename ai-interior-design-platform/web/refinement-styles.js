@@ -1,8 +1,1 @@
-// Art direction for manual finishing. The submitted layout keeps its saved style.
-export const refinementStyles = [
-  { id: "cream", label: "杏白奶油风" },
-  { id: "modern", label: "现代简约" },
-  { id: "wood", label: "原木风" },
-  { id: "french", label: "轻法式" },
-  { id: "wabi_sabi", label: "侘寂风" },
-];
+const e=[{id:"cream",label:"\u674F\u767D\u5976\u6CB9\u98CE"},{id:"modern",label:"\u73B0\u4EE3\u7B80\u7EA6"},{id:"wood",label:"\u539F\u6728\u98CE"},{id:"french",label:"\u8F7B\u6CD5\u5F0F"},{id:"wabi_sabi",label:"\u4F98\u5BC2\u98CE"}];export{e as refinementStyles};
