@@ -138,39 +138,80 @@ async function loadWalk() {
   }
 }
 
+function preloadWalkMaterial(url, type) {
+  const link = document.createElement("link");
+  link.rel = "preload";
+  link.as = type;
+  link.crossOrigin = "anonymous";
+  link.fetchPriority = "low";
+  link.href = url;
+  document.head.append(link);
+  return link;
+}
+
 async function mountWalk() {
-  const { mountSharedSceneWalk } = await import("./shared-scene-walk.js?v=jindi-entry-finishes");
   walkStatus.textContent = "正在载入 3D 场景…";
   for (const button of document.querySelectorAll("[data-move]")) button.disabled = true;
-  const [layout, irradiance] = await Promise.all([
-    readJson(assetUrl(bundle.layout.url)),
-    bundle.irradiance && readJson(assetUrl(bundle.irradiance.url)),
-  ]);
-  for (const view of bundle.views) walkViews.set(view.id, view);
-  for (const view of layout.viewpoints ?? []) {
-    const saved = view.walkView;
-    if (saved) walkViews.set("room-" + view.roomId, {
-      roomId: view.roomId, position: saved.positionM, target: saved.targetM, verticalFov: saved.verticalFovDeg,
-    });
-  }
-  const initialView = requestedView;
-  const initialPose = walkViews.get(initialView) ?? bundle.walkStart ?? bundle.views[0];
-  const instance = await mountSharedSceneWalk(walkStage, {
-    layout, irradiance, modelUrl: assetUrl(bundle.model.url),
-    initialPose, doors: bundle.doors,
-    fixedPanels: bundle.fixedPanels, walkPresentation: bundle.walkPresentation,
-    onRoomChange(_id, room) {
-      walkRoom = room?.name;
-      setWalkStatus();
-    },
-    onStatus: setWalkStatus,
+  const modelUrl = assetUrl(bundle.model.url);
+  const modelRequest = fetch(modelUrl, { priority: "high" }).then(response => {
+    if (!response.ok) throw new Error("暂时无法读取漫游模型");
+    return response.arrayBuffer();
   });
-  if (mode === "walk" && requestedView !== initialView && requestedView) {
-    const latest = walkViews.get(requestedView);
-    if (latest) instance.setViewpoint(latest);
+  const layoutRequest = readJson(assetUrl(bundle.layout.url));
+  const irradianceRequest = bundle.irradiance && readJson(assetUrl(bundle.irradiance.url));
+  const walkModule = import("./shared-scene-walk.js?v=walk-startup");
+  const preloads = [];
+  const lighting = bundle.walkPresentation?.bakedLighting;
+  if (lighting?.floorContact) preloads.push(preloadWalkMaterial(new URL(lighting.floorContact, modelUrl), "image"));
+  try {
+    const [{ mountSharedSceneWalk }, layout, irradiance, modelBuffer] = await Promise.all([
+      walkModule, layoutRequest, irradianceRequest, modelRequest,
+    ]);
+    if (bundle.walkPresentation?.livingDetails?.profile === "jindi-v2-cream") {
+      // These finishes block the first complete frame even when they are used in another room.
+      const finishes = ["magnolia-ivory-relief.jpg", "cream-still-life-and-leaves.jpg", "master-cotton-relief.png",
+        "riverbank-picture-books.webp"];
+      for (const surface of ["apricot-porcelain-800", "oak-plank", "oak-veneer", "ivory-stone", "wet-tile"]) {
+        for (const channel of ["color", "normal", "roughness"]) finishes.push(`${surface}-${channel}.jpg`);
+      }
+      for (const fabric of ["jersey-bed-cotton", "oatmeal-chevron-knit", "seat-twill"]) {
+        for (const channel of ["color", "normal"]) finishes.push(`${fabric}-${channel}.jpg`);
+      }
+      for (const file of finishes) {
+        preloads.push(preloadWalkMaterial(new URL(`./assets/finishes/${file}`, import.meta.url), "image"));
+      }
+      for (const file of ["master-bed-drape.glb", "single-bed-drape.glb", "slouched-lumbar-cushion.glb"]) {
+        preloads.push(preloadWalkMaterial(new URL(`./assets/models/${file}`, import.meta.url), "fetch"));
+      }
+    }
+    for (const view of bundle.views) walkViews.set(view.id, view);
+    for (const view of layout.viewpoints ?? []) {
+      const saved = view.walkView;
+      if (saved) walkViews.set("room-" + view.roomId, {
+        roomId: view.roomId, position: saved.positionM, target: saved.targetM, verticalFov: saved.verticalFovDeg,
+      });
+    }
+    const initialView = requestedView;
+    const initialPose = walkViews.get(initialView) ?? bundle.walkStart ?? bundle.views[0];
+    const instance = await mountSharedSceneWalk(walkStage, {
+      layout, irradiance, modelUrl, modelBuffer,
+      initialPose, doors: bundle.doors,
+      fixedPanels: bundle.fixedPanels, walkPresentation: bundle.walkPresentation,
+      onRoomChange(_id, room) {
+        walkRoom = room?.name;
+        setWalkStatus();
+      },
+      onStatus: setWalkStatus,
+    });
+    if (mode === "walk" && requestedView !== initialView && requestedView) {
+      const latest = walkViews.get(requestedView);
+      if (latest) instance.setViewpoint(latest);
+    }
+    if (mode === "walk") requestedView = undefined;
+    return instance;
+  } finally {
+    for (const preload of preloads) preload.remove();
   }
-  if (mode === "walk") requestedView = undefined;
-  return instance;
 }
 
 async function guideTour() {

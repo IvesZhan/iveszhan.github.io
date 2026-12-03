@@ -199,7 +199,7 @@ function selectInitialPose(scene, navigation, initialPose) {
 }
 
 export async function mountSharedSceneWalk(container, {
-  layout, modelUrl, initialPose, onRoomChange, onStatus, doors = [], fixedPanels = [], irradiance, walkPresentation,
+  layout, modelUrl, modelBuffer, initialPose, onRoomChange, onStatus, doors = [], fixedPanels = [], irradiance, walkPresentation,
 } = {}) {
   onStatus?.("正在载入 3D 漫游…");
   const scene = loadLayoutScene(layout);
@@ -218,7 +218,8 @@ export async function mountSharedSceneWalk(container, {
   }
   const initial = selectInitialPose(scene, navigation, initialPose);
   const [gltf, baked] = await Promise.all([
-    new GLTFLoader().loadAsync(modelUrl), loadBakedLighting(walkPresentation?.bakedLighting, modelUrl),
+    new GLTFLoader().parseAsync(modelBuffer, new URL(".", modelUrl).href),
+    loadBakedLighting(walkPresentation?.bakedLighting, modelUrl),
   ]);
   const model = gltf.scene;
   // The finish pass can reposition luminaires; preserve the loaded bundle for remounts.
@@ -306,6 +307,7 @@ export async function mountSharedSceneWalk(container, {
   const heldKeys = new Set();
   let frame = 0;
   let lastFrame;
+  let viewDirty = false;
   let position = initial.position;
   let yaw = initial.yaw;
   let pitch = initial.pitch;
@@ -336,10 +338,15 @@ export async function mountSharedSceneWalk(container, {
     }
   }
 
-  function draw() {
-    if (disposed || !visible) return;
+  function syncCameraPose() {
     camera.position.set(position[0], eyeHeight, position[1]);
     camera.rotation.set(pitch, yaw, 0);
+  }
+
+  function draw() {
+    viewDirty = false;
+    if (disposed || !visible) return;
+    syncCameraPose();
     roomSpecular?.ensure(roomId ?? navigation.roomAt(position)?.id, floorReflection?.suppress);
     floorReflection?.capture(renderer, world, camera);
     renderer.render(world, camera);
@@ -372,10 +379,14 @@ export async function mountSharedSceneWalk(container, {
     };
   }
 
-  function move(delta) {
-    if (disposed || !isVector(delta, 2)) return readPose();
+  function movePosition(delta) {
     position = navigation.move(position, delta);
     reportRoom();
+  }
+
+  function move(delta) {
+    if (disposed || !isVector(delta, 2)) return readPose();
+    movePosition(delta);
     draw();
     return readPose();
   }
@@ -394,7 +405,8 @@ export async function mountSharedSceneWalk(container, {
     if (disposed || !Number.isFinite(horizontal) || !Number.isFinite(upward)) return;
     yaw += horizontal;
     pitch = THREE.MathUtils.clamp(pitch + upward, -1.27, 1.27);
-    draw();
+    viewDirty = true;
+    schedule();
   }
 
   function lookAt(target) {
@@ -472,15 +484,18 @@ export async function mountSharedSceneWalk(container, {
     const side = Number(active.has("right")) - Number(active.has("left"));
     const distance = elapsed * walkingSpeed / Math.max(1, Math.hypot(forward, side));
     if (distance && (forward || side)) {
-      move([(side * Math.cos(yaw) - forward * Math.sin(yaw)) * distance,
+      movePosition([(side * Math.cos(yaw) - forward * Math.sin(yaw)) * distance,
         (-side * Math.sin(yaw) - forward * Math.cos(yaw)) * distance]);
+      viewDirty = true;
     }
+    if (viewDirty) draw();
     schedule();
   }
 
   function schedule() {
-    if (!frame && !disposed && (heldKeys.size || buttonDirections.size)) frame = requestAnimationFrame(frameStep);
-    else if (!heldKeys.size && !buttonDirections.size) lastFrame = undefined;
+    const moving = heldKeys.size > 0 || buttonDirections.size > 0;
+    if (!moving) lastFrame = undefined;
+    if (!frame && !disposed && (moving || viewDirty)) frame = requestAnimationFrame(frameStep);
   }
 
   function setInput(direction, active) {
@@ -493,9 +508,10 @@ export async function mountSharedSceneWalk(container, {
   function clearInput() {
     heldKeys.clear();
     buttonDirections.clear();
+    lastFrame = undefined;
+    if (viewDirty && !disposed) return;
     cancelAnimationFrame(frame);
     frame = 0;
-    lastFrame = undefined;
   }
 
   canvas.addEventListener("keydown", (event) => {
@@ -534,6 +550,10 @@ export async function mountSharedSceneWalk(container, {
     if (dragged) return;
     const { left, top, width, height } = canvas.getBoundingClientRect();
     pointerNdc.set((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2);
+    if (viewDirty) {
+      syncCameraPose();
+      camera.updateMatrixWorld();
+    }
     raycaster.setFromCamera(pointerNdc, camera);
     const hit = raycaster.intersectObject(model, true).find(({ object }) => {
       if (!object.isMesh) return false;
