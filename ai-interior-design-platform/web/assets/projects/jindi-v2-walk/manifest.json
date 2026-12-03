@@ -5,8 +5,8 @@
   "projectVersion": "V2",
   "layout": {
     "url": "layout.json",
-    "sha256": "244f3bee3325d5c048c651df16cc6eda8bf7da18d082f373d05adb3ab1a1f43c",
-    "bytes": 58001
+    "sha256": "17ddc01025294080740fa0f39b2edaa6df0b943aac1d59f60d2525f63341fd63",
+    "bytes": 57276
   },
   "model": {
     "url": "scene.glb",
@@ -50,8 +50,16 @@
       "id": "child-from-hall",
       "name": "儿童房入口望向洗晒区",
       "roomId": "child",
-      "position": [6.55, 1.55, -4.25],
-      "target": [5.96, 0.95, -1.55],
+      "position": [
+        6.55,
+        1.55,
+        -4.25
+      ],
+      "target": [
+        5.96,
+        0.95,
+        -1.55
+      ],
       "verticalFov": 60
     },
     {
@@ -173,8 +181,16 @@
       "id": "master-window-return",
       "name": "主卧窗边回看床头",
       "roomId": "master",
-      "position": [2.92, 1.56, -0.47],
-      "target": [0.7, 0.96, -2.14],
+      "position": [
+        2.92,
+        1.56,
+        -0.47
+      ],
+      "target": [
+        0.7,
+        0.96,
+        -2.14
+      ],
       "verticalFov": 64
     },
     {
@@ -237,17 +253,6 @@
         -9.548305
       ],
       "thicknessM": 0.012
-    },
-    {
-      "start": [
-        5.404,
-        -1.206
-      ],
-      "end": [
-        6.216,
-        -1.206
-      ],
-      "thicknessM": 0.05
     }
   ],
   "walkStart": {
@@ -622,7 +627,7 @@
       ]
     },
     "bakedLighting": {
-      "floorContact": "lighting/floor-contact.png",
+      "floorContact": "lighting/floor-contact.png?v=jindi-room-finish",
       "reflections": "lighting/room-reflections.f16.gz"
     },
     "specularProbe": {

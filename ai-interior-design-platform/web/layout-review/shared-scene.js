@@ -1,4 +1,4 @@
-import { runSharedSceneTour } from "./shared-scene-tour.js";
+import { runSharedSceneTour } from "./shared-scene-tour.js?v=jindi-room-finish";
 
 const element = id => document.getElementById(id);
 const viewer = document.querySelector(".viewer");
@@ -12,8 +12,9 @@ const caption = element("caption");
 const angles = element("angle-controls");
 const guideButton = element("guide");
 const fullscreen = element("fullscreen");
-const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json?v=responsive-lighting", location.href);
+const manifestUrl = new URL("../assets/projects/jindi-v2-walk/manifest.json?v=jindi-room-finish", location.href);
 const assetUrl = name => new URL(name, manifestUrl).href;
+const layoutUrl = () => assetUrl(`${bundle.layout.url}?v=${bundle.layout.sha256}`);
 
 let mode = "preview";
 let bundle;
@@ -27,16 +28,16 @@ let requestedView;
 const walkViews = new Map();
 const designRevision = "jindi-bath-tile";
 const designReferences = [
-  { id: "living", angle: "客厅望向餐厅", walkView: "living-to-dining" },
-  { id: "sofa", roomId: "living", thumbnailLabel: "沙发与洗晒区", angle: "背墙与窗边通道", walkView: "detail-sofa" },
-  { id: "dining", angle: "餐厅望向客厅与江景", walkView: "dining" },
+  { id: "living", angle: "客厅望向餐厅", walkView: "living-to-dining", revision: "jindi-entry-rounding" },
+  { id: "sofa", roomId: "living", thumbnailLabel: "沙发与洗晒区", angle: "背墙与窗边通道", walkView: "detail-sofa", revision: "wall-joint" },
+  { id: "dining", angle: "餐厅望向客厅与江景", walkView: "dining", revision: "clear-right-glazing" },
   { id: "kitchen", angle: "橱柜与操作台" },
-  { id: "entry", angle: "入户与收纳" },
+  { id: "entry", angle: "入户与收纳", revision: "jindi-room-finish" },
   { id: "master", angle: "床头与弧形落地窗", walkView: "room-master" },
-  { id: "guest", angle: "床头与窗边" },
-  { id: "flex", angle: "床头与窗边" },
-  { id: "child", angle: "卧室过道门与洗晒区移门", walkView: "child-from-hall" },
-  { id: "child-study", roomId: "child", thumbnailLabel: "儿童房书桌", angle: "床、书桌与衣柜", walkView: "child" },
+  { id: "guest", angle: "床头与窗边", revision: "jindi-room-finish" },
+  { id: "flex", angle: "床头与窗边", revision: "jindi-room-finish" },
+  { id: "child", angle: "卧室过道门与洗晒区移门", walkView: "child-from-hall", revision: "jindi-room-finish" },
+  { id: "child-study", roomId: "child", thumbnailLabel: "儿童房书桌", angle: "床、书桌与衣柜", walkView: "child", revision: "jindi-room-finish" },
   { id: "hall", angle: "过道与公卫入口" },
   { id: "laundry", angle: "落地窗、洗衣机与晾衣架", walkView: "laundry" },
   { id: "master-bath", angle: "门口视角 · 干湿区", revision: "bath-model-view" },
@@ -98,7 +99,7 @@ async function showMode(next) {
     if (mode === "overview" && !overview) {
       try {
         const [{ mountFloorplanPreview }, scene] = await Promise.all([
-          import("../floorplan-studio/preview-image.js"), readJson(assetUrl(bundle.layout.url)),
+          import("../floorplan-studio/preview-image.js"), readJson(layoutUrl()),
         ]);
         if (mode === "overview" && !overview) overview = mountFloorplanPreview(overviewStage, { scene, styleId: "cream" });
       } catch {
@@ -157,9 +158,9 @@ async function mountWalk() {
     if (!response.ok) throw new Error("暂时无法读取漫游模型");
     return response.arrayBuffer();
   });
-  const layoutRequest = readJson(assetUrl(bundle.layout.url));
+  const layoutRequest = readJson(layoutUrl());
   const irradianceRequest = bundle.irradiance && readJson(assetUrl(bundle.irradiance.url));
-  const walkModule = import("./shared-scene-walk.js?v=walk-startup");
+  const walkModule = import("./shared-scene-walk.js?v=jindi-room-finish");
   const preloads = [];
   const lighting = bundle.walkPresentation?.bakedLighting;
   if (lighting?.floorContact) preloads.push(preloadWalkMaterial(new URL(lighting.floorContact, modelUrl), "image"));

@@ -127,18 +127,24 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
       mesh(lining, lintel, doorFinish, 0, height + (trimWidth - overlap) / 2, z);
     }
   }
-  // Bridge the finished tile and the lower timber floor inside the hall jamb.
-  const childEntry = layout.openings.find(o => o.id === "child-door");
-  const timberFloor = names.get("儿童房 floor");
-  const hallFloor = names.get("卧室过道 · 800 通铺");
-  if (childEntry && timberFloor && hallFloor) {
-    const [[ax, az], [bx, bz]] = childEntry.segment;
+  // Bridge the two completed floor surfaces under the jambs.
+  for (const [id, timberName, tileName, name] of [
+    ["child-door", "儿童房 floor", "卧室过道 · 800 通铺", "儿童房 · 过道石材收口"],
+    ["master-bath-door", "主卧 floor", "主卫 floor", "主卫 · 门槛石材收口"],
+  ]) {
+    const opening = layout.openings.find(entry => entry.id === id);
+    const wall = opening && walls.get(opening.wallId);
+    const timberFloor = names.get(timberName);
+    const tileFloor = names.get(tileName);
+    if (!wall || !timberFloor || !tileFloor) continue;
+    const [[ax, az], [bx, bz]] = opening.segment;
     const timber = new T.Box3().setFromObject(timberFloor);
-    const tile = new T.Box3().setFromObject(hallFloor);
-    const halfDepth = walls.get(childEntry.wallId).thicknessM / 2;
+    const tile = new T.Box3().setFromObject(tileFloor);
+    const halfDepth = wall.thicknessM / 2 + (id === "master-bath-door" ? .008 : 0);
     const across = new T.Vector2(az-bz, bx-ax).normalize();
     const center = timber.getCenter(new T.Vector3());
-    if ((center.x-ax)*across.x + (center.z-az)*across.y < 0) across.negate();
+    const reverse = (center.x-ax)*across.x + (center.z-az)*across.y < 0;
+    if (reverse) across.negate();
     const dx = halfDepth*across.x, dz = halfDepth*across.y;
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.Float32BufferAttribute([
@@ -146,10 +152,10 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
       ax,tile.max.y+.001,az, bx,tile.max.y+.001,bz,
       ax+dx,timber.max.y+.001,az+dz, bx+dx,timber.max.y+.001,bz+dz,
     ], 3));
-    geometry.setIndex([0,2,1,1,2,3,2,4,3,3,4,5]);
+    geometry.setIndex(reverse ? [0,1,2,1,3,2,2,3,4,3,5,4] : [0,2,1,1,2,3,2,4,3,3,4,5]);
     geometry.computeVertexNormals();
     const sill = mesh(model, geometry, glaze, 0, 0, 0);
-    sill.name = "儿童房 · 过道石材收口";
+    sill.name = name;
     sill.userData.honedStone = true;
   }
 
@@ -169,8 +175,10 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     face.lineTo(-hx+r,hy); face.quadraticCurveTo(-hx,hy,-hx,hy-r);
     face.lineTo(-hx,-hy+r); face.quadraticCurveTo(-hx,-hy,-hx+r,-hy);
     const silver = Reflector.ReflectorShader;
+    const reflectionSize = roomId === "hall" ? 1280 : 768;
     const mirror = new Reflector(new T.ShapeGeometry(face,8), {
-      textureWidth:768,textureHeight:768,multisample:0,color:0xf5f8f6,clipBias:0,
+      textureWidth: reflectionSize, textureHeight: reflectionSize,
+      multisample: roomId === "hall" ? 2 : 0, color: 0xf5f8f6, clipBias: 0,
       shader:{...silver, fragmentShader:silver.fragmentShader.replace(
         "blendOverlay( base.rgb, color )","base.rgb * color")},
     });
@@ -407,24 +415,24 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
       if (part.userData.v2_item_id === studyItem.id || part.userData.decor_parent_v2_item_id === studyItem.id ||
           (part.userData.name || part.name) === "儿童房 · 作业本") part.visible = false;
     }
-    // Local +Z faces the chair. Keep the entire knee space open below the drawer.
+    // Local +Z faces the chair. The compact study desk keeps the cabinet
+    // approach clear and leaves the knee space open under the single drawer.
     function deskPart(part) { part.userData.studyOak = true; return part; }
-    deskPart(panel(desk, oak, 0, h-.014, 0, w, d, .028, .035)).rotation.x = -Math.PI/2;
+    const sage = new T.MeshStandardMaterial({color:0xaab5a2,roughness:.52});
+    const legs = new T.MeshStandardMaterial({color:0xede7d7,roughness:.61});
+    deskPart(panel(desk, oak, 0, h-.014, 0, w, d, .028, .048)).rotation.x = -Math.PI/2;
+    panel(desk, legs, 0, h-.065, 0, w-.06, .078, d-.046, .024);
+    panel(desk, sage, 0, h-.065, d/2-.020, w-.098, .055, .015, .017);
+    panel(desk, legs, 0, h-.046, d/2-.009, .094, .014, .016, .008);
     for (const side of [-1, 1]) {
-      for (const end of [-1, 1]) {
-        deskPart(rail(desk, oak, [side*(w/2-.031), .001, end*(d/2-.031)],
-          [side*(w/2-.053), h-.026, end*(d/2-.050)], .018, .026));
-      }
-      deskPart(panel(desk, oak, side*(w/2-.052), h-.055, 0, .028, .061, d-.10));
+      const x = side*(w/2-.085);
+      rail(desk, legs, [x,.023,-.039], [x,h-.09,-.039], .024, .022);
+      panel(desk, legs, x, .022, 0, .055, d-.046, .044, .024).rotation.x = -Math.PI/2;
     }
-    deskPart(panel(desk, oak, 0, h-.059, -d/2+.052, w-.11, .069, .022));
-    deskPart(panel(desk, oak, 0, h-.060, .002, w-.148, .060, d-.128, .008));
-    deskPart(panel(desk, oak, 0, h-.057, d/2-.050, w-.129, .054, .020, .009));
     // A compact adjustable task light sits at the rear corner of the worktop.
     const lamp = new T.Group();
-    lamp.position.set(w*.31,h,-d*.25);
+    lamp.position.set(-w*.31,h,-d*.25);
     desk.add(lamp);
-    const sage = new T.MeshStandardMaterial({color:0xaab5a2,roughness:.52});
     turned(lamp,sage,0,0,0,[[.001,.001],[.059,.001],[.065,.005],[.061,.014],[.048,.019],[.001,.019]]);
     rail(lamp,brass,[.012,.015,0],[.012,.233,0],.006);
     rail(lamp,brass,[.012,.230,0],[-.062,.285,.023],.006);
@@ -434,7 +442,7 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
     turned(shade,glaze,0,-.048,0,[[.001,-.012],[.030,-.009],[.044,-.002],[.045,0]]);
     // A slim exercise book has a separate cover and a recessed page block.
     const book = new T.Group();
-    book.position.set(-w*.15, h, .02);
+    book.position.set(w*.15, h, .02);
     book.rotation.y = .08;
     desk.add(book);
     const cover = new T.MeshStandardMaterial({color:0xcabab0,roughness:.87});
@@ -585,7 +593,7 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
   if (entry) {
     const door = names.get("Front door");
     if (door?.isMesh) {
-      const frameFinish = new T.MeshStandardMaterial({name:"入户门 · 暖石墨门套",color:0x443d38,roughness:.58});
+      const frameFinish = new T.MeshStandardMaterial({name:"入户门 · 暖灰咖门套",color:0x8d7b6c,roughness:.62});
       const lockFinish = new T.MeshStandardMaterial({name:"入户门 · 哑光枪灰五金",color:0x25282a,roughness:.49,metalness:.32});
       for (const name of ["Hinged door casing.006","Hinged door casing.007","Hinged door header.003"]) {
         const trim = names.get(name);
@@ -612,30 +620,8 @@ export async function addWholeHomeFurnishings(T, model, layout, emitters = []) {
 
     const bound = new T.Box2().setFromPoints(entry.polygon.map(([x,z])=>new T.Vector2(x,z)));
     const midpoint = bound.getCenter(new T.Vector2());
-    const wallFinish = source.get("Warm white mineral plaster")?.clone();
-    if (wallFinish) {
-      wallFinish.name = "客餐厅与玄关 · 暖白矿物漆";
-      wallFinish.color.setHex(0xf5efe6);
-      wallFinish.map = null;
-      wallFinish.userData.neutralPaint = true;
-      for (const name of [
-        "外墙.002", "外墙.003", "V2 architecture · wall wall_009",
-        "V2 architecture · wall wall_012", "V2 architecture · wall wall_012.001",
-        "Above front-door", "Above kitchen-entry", "Above kitchen-dining",
-        "室内分隔.005", "室内分隔.007", "室内分隔.008", "室内分隔.009",
-        "室内分隔.010", "室内分隔.012", "室内分隔.013", "室内分隔.014", "室内分隔.015",
-      ]) {
-        const surface = names.get(name);
-        if (surface?.isMesh) surface.material = wallFinish;
-      }
-    }
-
     const lid = names.get("玄关 ceiling");
     if (lid?.isMesh) {
-      lid.material = new T.MeshStandardMaterial({
-        name:"玄关 · 柔白顶漆",color:0xf9f7f3,roughness:.91,side:T.DoubleSide,
-      });
-      lid.material.userData.neutralPaint = true;
       const y = new T.Box3().setFromObject(lid).min.y;
       const fixture = new T.Group();
       fixture.name = "玄关 · 奶白玻璃吸顶灯";

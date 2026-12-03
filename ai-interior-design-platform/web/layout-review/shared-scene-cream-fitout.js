@@ -5,16 +5,24 @@ import { containsPoint } from "./scene.js";
 // Finish the saved V2 layout in metres. Cabinet fronts face local +Z.
 const nameOf = (node) => node.userData.name || node.name;
 const finishAsset = (file) => new URL(`./assets/finishes/${file}.jpg`, import.meta.url).href;
+const creamWall = 0xffe8d4;
+const creamCeiling = 0xffefdf;
 
-function roundedOutline(THREE, width, depth, radius) {
+function roundedOutline(THREE, width, depth, radius, entry = null) {
   const shape = new THREE.Shape();
   const x = width / 2, y = depth / 2;
   const r = Math.min(radius, x, y);
   shape.moveTo(-x + r, -y);
   shape.lineTo(x - r, -y);
   shape.quadraticCurveTo(x, -y, x, -y + r);
-  shape.lineTo(x, y - r);
-  shape.quadraticCurveTo(x, y, x - r, y);
+  if (entry) {
+    shape.lineTo(x, entry.end);
+    shape.lineTo(entry.left, entry.end);
+    shape.lineTo(entry.left, y);
+  } else {
+    shape.lineTo(x, y - r);
+    shape.quadraticCurveTo(x, y, x - r, y);
+  }
   shape.lineTo(-x + r, y);
   shape.quadraticCurveTo(-x, y, -x, y - r);
   shape.lineTo(-x, -y + r);
@@ -75,6 +83,7 @@ function cabinet(THREE, model, item, finishes, count, floating) {
 function fitCove(THREE, model, nodes, lights) {
   const lid = nodes.get("客厅 ceiling");
   const dining = nodes.get("餐厅 ceiling");
+  const entry = nodes.get("玄关 ceiling");
   const oldLip = nodes.get("客厅吊顶 · 杏白圆角浅边");
   if (!lid || !dining || !oldLip) return;
   const original = new THREE.Box3().setFromObject(lid);
@@ -95,10 +104,17 @@ function fitCove(THREE, model, nodes, lights) {
     light.radiance *= 0.46;
     light.color = [1, 0.96, 0.89];
   }
-  const rim = roundedOutline(THREE, w, d, 0.01);
+  // Carry the flat underside through the foyer. A separate ceiling above
+  // this plane leaves the dining soffit edge crossing the rounded wall top.
+  const entryBounds = entry && new THREE.Box3().setFromObject(entry);
+  const extension = entryBounds && {
+    left: entryBounds.min.x - center.x,
+    end: center.z - entryBounds.min.z,
+  };
+  const rim = roundedOutline(THREE, w, d, 0.01, extension);
   const opening = roundedOutline(THREE, w - 2 * inset, d - 2 * inset, radius);
   rim.holes.push(new THREE.Path(opening.getPoints(16).reverse()));
-  const plaster = new THREE.MeshStandardMaterial({ color: 0xf8f5ef, roughness: 0.94 });
+  const plaster = new THREE.MeshStandardMaterial({ color: creamCeiling, roughness: 0.94 });
   const geometry = new THREE.ExtrudeGeometry(rim, { depth: 0.044, bevelEnabled: true,
     bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 3, curveSegments: 14 });
   geometry.rotateX(-Math.PI / 2);
@@ -106,10 +122,17 @@ function fitCove(THREE, model, nodes, lights) {
   lip.position.copy(center);
   lip.position.y -= 0.084;
   model.add(lip);
+  if (entryBounds) {
+    geometry.computeBoundingBox();
+    const underside = lip.position.y + geometry.boundingBox.min.y;
+    entry.position.y += underside - entryBounds.min.y;
+    entry.visible = false;
+  }
 
   // The concealed strip washes the lid above the reveal. The glow follows
   // the same rounded opening on all four sides, including the corners.
   plaster.userData.neutralPaint = true;
+  plaster.userData.paintFill = [.42, .33, .27];
   const ceiling = plaster.clone();
   const lidGeometry = new THREE.PlaneGeometry(w, d);
   lidGeometry.rotateX(Math.PI / 2);
@@ -127,7 +150,7 @@ function fitCove(THREE, model, nodes, lights) {
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         vec2 q = abs(covePoint) - coveHalf + coveRadius;
         float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - coveRadius;
-        totalEmissiveRadiance += vec3(0.61, 0.55, 0.47) * exp(-abs(edge + 0.012) / 0.065);`);
+        totalEmissiveRadiance += vec3(0.61, 0.52, 0.40) * exp(-abs(edge + 0.012) / 0.065);`);
   };
   lid.visible = dining.visible = oldLip.visible = false;
 }
@@ -219,6 +242,27 @@ function placeSavedFurniture(THREE, nodes, items, stone) {
   moveAssembly("fmwxk1fpo2", nodes.get("V2 茶几 fmwxk1fpo2 · inset plinth"));
   moveAssembly("fmwxk1j8p3", nodes.get("V2 电视柜 fmwxk1j8p3 · recessed toe kick"));
   moveAssembly("fmwym66cz1", sideTop);
+  moveAssembly("starter_item_006", nodes.get("儿童房 · 杏色软包床架"));
+  const childHeadboard = nodes.get("儿童房 · 圆角床头");
+  const childMattress = nodes.get("儿童房 · 床垫");
+  if (childHeadboard?.isMesh && childMattress?.isMesh) {
+    const geometry = childHeadboard.geometry.clone();
+    geometry.computeBoundingBox();
+    childMattress.geometry.computeBoundingBox();
+    const board = geometry.boundingBox;
+    const mattress = childMattress.geometry.boundingBox;
+    const width = mattress.max.x - mattress.min.x + 0.012;
+    const back = board.min.z;
+    // Keep the rear face against the wall and leave 6 mm of upholstery either side of the mattress.
+    geometry.translate(0, 0, -back)
+      .scale(width / (board.max.x - board.min.x), 1, 0.90)
+      .translate(0, 0, back);
+    childHeadboard.geometry = geometry;
+  }
+  moveAssembly("fmwxk48g625", nodes.get("儿童房 · 书椅坐垫"));
+  for (const id of ["v2-guest-second-nightstand", "v2-flex-second-nightstand"]) {
+    if (!items.has(id)) moveAssembly(id);
+  }
   for (const node of nodes.values()) {
     if (/薄橡木台面(?:\.\d+)?$/.test(nameOf(node)) && items.get(node.userData.v2_item_id)?.editorType === "nightstand") {
       moveAssembly(node.userData.v2_item_id, node);
@@ -233,12 +277,288 @@ function placeSavedFurniture(THREE, nodes, items, stone) {
         /^(书封底|书封面|书脊|书页)\.00[12]$/.test(nameOf(node))) node.visible = false;
   }
   if (stone) {
-    // Use one honed stone finish for the upper tea-table slab and the side
-    // table. Keep the oak shelf and legs independent of the stone top.
+    // Match the stone top and lower tray across the living-room reference views.
     for (const node of nodes.values()) {
       if (node === sideTop || node.userData.v2_item_id === "fmwxk1fpo2" &&
-          nameOf(node).endsWith("rounded white-oak tabletop")) node.material = stone;
+          /rounded white-oak tabletop$|lower rounded oak tray$|recessed glazing of tray$|inset plinth$/.test(nameOf(node))) {
+        node.material = stone;
+      }
     }
+  }
+}
+
+function setWallFaceFinishes(THREE, node, finishes, selectFinish) {
+  const geometry = node.geometry.clone();
+  const positions = geometry.getAttribute("position");
+  const normals = geometry.getAttribute("normal");
+  const normalMatrix = new THREE.Matrix3().getNormalMatrix(node.matrixWorld);
+  const direction = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  const vertex = new THREE.Vector3();
+  const indexAt = index => geometry.index?.getX(index) ?? index;
+  const count = geometry.index?.count ?? positions.count;
+  geometry.clearGroups();
+  let changed = false;
+  for (let index = 0; index < count; index += 3) {
+    direction.fromBufferAttribute(normals, indexAt(index)).applyNormalMatrix(normalMatrix);
+    center.set(0, 0, 0);
+    for (let corner = 0; corner < 3; corner++) {
+      center.add(vertex.fromBufferAttribute(positions, indexAt(index + corner)));
+    }
+    center.multiplyScalar(1 / 3).applyMatrix4(node.matrixWorld);
+    const materialIndex = selectFinish(direction, center);
+    changed ||= materialIndex !== 0;
+    const group = geometry.groups.at(-1);
+    if (group?.materialIndex === materialIndex) group.count += 3;
+    else geometry.addGroup(index, 3, materialIndex);
+  }
+  if (!changed) {
+    geometry.dispose();
+    return;
+  }
+  const materials = [node.material, ...finishes];
+  const indices = [...new Set(geometry.groups.map(group => group.materialIndex))];
+  for (const group of geometry.groups) group.materialIndex = indices.indexOf(group.materialIndex);
+  node.geometry = geometry;
+  node.material = indices.map(index => materials[index]);
+}
+
+function joinPublicWalls(THREE, model, layout, nodes) {
+  const walls = new Map(layout.walls.map(wall => [wall.id, wall]));
+  const corners = [
+    ["wall_016", "wall_027", "室内分隔.021", "室内分隔.007", -1],
+    ["wall_016", "wall_004", "室内分隔.005", "室内分隔.008", 1],
+    ["wall_017", "wall-child-laundry", "V2 architecture · wall wall-child-laundry.002", "室内分隔.008", -1],
+  ];
+  const point = new THREE.Vector3();
+  const skirting = nodes.get("V2 skirting finish");
+  const laundrySkirting = nodes.get("洗晒区隔墙 · 踢脚线.001");
+  const trimEdits = new Map();
+  for (const trim of [skirting, laundrySkirting]) {
+    if (trim?.isMesh) trimEdits.set(trim, []);
+  }
+  for (const [sideId, crossId, endWall, sideWall, outside] of corners) {
+    const side = walls.get(sideId);
+    const cross = walls.get(crossId);
+    if (!side || !cross) continue;
+    const [x, z] = cross.end;
+    const outerX = x + side.thicknessM / 2;
+    const returnZ = z - outside * cross.thicknessM / 2;
+    trimEdits.get(skirting)?.push(["z", z, "x", outerX, returnZ - outside * .006]);
+    trimEdits.get(crossId === "wall-child-laundry" ? laundrySkirting : skirting)
+      ?.push(["x", x, "z", returnZ, outerX]);
+    // Complete the corner with the perpendicular shell, then trim the other
+    // shell to its far edge so coplanar faces meet without overlapping.
+    for (const [name, axis, at, to] of [
+      [endWall, "x", x, outerX],
+      [sideWall, "z", z, z + outside * cross.thicknessM / 2],
+    ]) {
+      const node = nodes.get(name);
+      if (!node?.isMesh) continue;
+      const geometry = node.geometry.clone();
+      const positions = geometry.getAttribute("position");
+      const inverse = node.matrixWorld.clone().invert();
+      for (let index = 0; index < positions.count; index++) {
+        point.fromBufferAttribute(positions, index).applyMatrix4(node.matrixWorld);
+        if (Math.abs(point[axis] - at) > .003) continue;
+        point[axis] = to;
+        point.applyMatrix4(inverse);
+        positions.setXYZ(index, point.x, point.y, point.z);
+      }
+      positions.needsUpdate = true;
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      node.geometry = geometry;
+    }
+  }
+
+  // Keep the bevel at each end of the trim and carry it to the new wall return.
+  for (const [trim, edits] of trimEdits) {
+    const geometry = trim.geometry.clone();
+    const positions = geometry.getAttribute("position");
+    const inverse = trim.matrixWorld.clone().invert();
+    for (let index = 0; index < positions.count; index++) {
+      point.fromBufferAttribute(positions, index).applyMatrix4(trim.matrixWorld);
+      const edit = edits.find(([axis, end, across, face]) =>
+        Math.abs(point[axis] - end) < .003 && Math.abs(point[across] - face) < .012);
+      if (!edit) continue;
+      const [axis, end, , , target] = edit;
+      point[axis] += target - end;
+      point.applyMatrix4(inverse);
+      positions.setXYZ(index, point.x, point.y, point.z);
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    trim.geometry = geometry;
+  }
+
+  const diningWall = nodes.get("外墙.003");
+  const livingWall = nodes.get("V2 architecture · wall wall_009");
+  if (!diningWall?.isMesh || !livingWall?.isMesh) return;
+  const bounds = new THREE.Box3().setFromObject(diningWall).expandByObject(livingWall);
+  const size = bounds.getSize(new THREE.Vector3());
+  // The two solid runs touch, but the exported meshes have separate caps
+  // and different plaster UV scales. Give their shared face one surface.
+  const geometry = new THREE.BoxGeometry(size.x, size.y, size.z);
+  const positions = geometry.getAttribute("position");
+  const normals = geometry.getAttribute("normal");
+  const uv = geometry.getAttribute("uv");
+  for (let index = 0; index < positions.count; index++) {
+    if (Math.abs(normals.getX(index)) < .95) continue;
+    uv.setXY(index, normals.getX(index) * positions.getZ(index), positions.getY(index));
+  }
+  const wall = new THREE.Mesh(geometry, livingWall.material);
+  wall.name = "客餐厅 · 通长电视墙";
+  model.worldToLocal(bounds.getCenter(wall.position));
+  model.add(wall);
+  wall.updateWorldMatrix(false, false);
+  nodes.set(wall.name, wall);
+  diningWall.visible = livingWall.visible = false;
+}
+
+function fitKitchenCorner(THREE, model, layout, nodes) {
+  const diningSide = nodes.get("室内分隔.010");
+  const entrySide = nodes.get("室内分隔.015");
+  const diningOpening = layout.openings.find(opening => opening.id === "kitchen-dining");
+  const entryOpening = layout.openings.find(opening => opening.id === "kitchen-entry");
+  const diningWall = layout.walls.find(wall => wall.id === diningOpening?.wallId);
+  const entryWall = layout.walls.find(wall => wall.id === entryOpening?.wallId);
+  if (!diningSide?.isMesh || !entrySide?.isMesh || !diningWall || !entryWall) return;
+
+  const [x, z] = diningWall.end;
+  const left = diningOpening.segment[1][0] - x;
+  const back = entryOpening.segment[1][1] - z;
+  const halfX = entryWall.thicknessM / 2;
+  const halfZ = diningWall.thicknessM / 2;
+  const radius = .14;
+  const centerX = halfX - radius;
+  const centerZ = halfZ - radius;
+
+  // One closed footprint replaces the two intersecting wall ends. The arc
+  // is tangent to both public faces and stops before either sliding jamb.
+  function buildPier(height, base, offset, material, name) {
+    const outline = new THREE.Shape();
+    outline.moveTo(left, halfZ);
+    outline.lineTo(-halfX, halfZ);
+    outline.lineTo(-halfX, -back);
+    outline.lineTo(halfX + offset, -back);
+    outline.absarc(centerX, -centerZ, radius + offset, 0, -Math.PI / 2, true);
+    outline.lineTo(left, -(halfZ + offset));
+    outline.closePath();
+    const geometry = new THREE.ExtrudeGeometry(outline, {depth: height, bevelEnabled: false, curveSegments: 16});
+    geometry.rotateX(-Math.PI / 2);
+    const {position, normal, uv} = geometry.attributes;
+    for (let index = 0; index < position.count; index++) {
+      if (Math.abs(normal.getY(index)) > .5) continue;
+      const dx = position.getX(index) - centerX;
+      const dz = position.getZ(index) - centerZ;
+      if (dx >= -.0001 && dz >= -.0001 && Math.abs(Math.hypot(dx, dz) - radius - offset) < .0001) {
+        const turn = Math.atan2(dz, dx);
+        normal.setXYZ(index, Math.cos(turn), 0, Math.sin(turn));
+        uv.setXY(index, centerZ + turn * (radius + offset), position.getY(index));
+      }
+    }
+    const pier = new THREE.Mesh(geometry, material);
+    pier.name = name;
+    pier.position.set(x, base, z);
+    model.add(pier);
+    pier.updateWorldMatrix(false, false);
+    nodes.set(name, pier);
+  }
+
+  buildPier(diningWall.heightM, 0, 0, diningSide.material, "厨房与玄关 · 弧形墙角");
+  diningSide.visible = entrySide.visible = false;
+
+  const skirting = nodes.get("V2 skirting finish");
+  if (!skirting?.isMesh) return;
+  const geometry = skirting.geometry.clone();
+  const positions = geometry.getAttribute("position");
+  const indices = [];
+  const point = new THREE.Vector3();
+  const at = index => geometry.index?.getX(index) ?? index;
+  for (let i = 0; i < (geometry.index?.count ?? positions.count); i += 3) {
+    const triangle = [at(i), at(i + 1), at(i + 2)];
+    const replaced = triangle.every(index => {
+      point.fromBufferAttribute(positions, index).applyMatrix4(skirting.matrixWorld);
+      const px = point.x - x;
+      const pz = point.z - z;
+      return px >= left - .003 && px <= .003 && Math.abs(pz - halfZ) < .012 ||
+        pz >= back - .003 && pz <= .003 && Math.abs(px - halfX) < .012;
+    });
+    if (!replaced) indices.push(...triangle);
+  }
+  geometry.setIndex(indices);
+  skirting.geometry = geometry;
+  buildPier(.059, .001, .007, skirting.material, "厨房与玄关 · 弧形踢脚线");
+}
+
+function fitContinuousPaint(THREE, layout, nodes, lights) {
+  const rooms = layout.rooms.filter(room =>
+    ["entry", "living", "dining", "kitchen", "laundry", "hall", "master", "guest", "flex", "child"].includes(room.id));
+  if (!rooms.length) return;
+
+  for (const light of lights) {
+    if (light.roomId === "hall") {
+      light.color = [1, .974, .929];
+      light.radiance *= .88;
+    }
+  }
+
+  const plaster = nodes.get("室内分隔.004")?.material;
+  if (!plaster?.isMeshStandardMaterial) return;
+  const finish = plaster.clone();
+  finish.name = "大成乐府 · 奶油白矿物漆";
+  finish.map = null;
+  finish.color.setHex(creamWall);
+  Object.assign(finish.userData, {
+    neutralPaint: true, paintFill: [.46, .35, .29], continuousPaint: true, interiorWallPaint: true,
+  });
+
+  const finishes = [finish];
+  const finishByRoom = new Map();
+  for (const [id, name, color] of [
+    ["master", "主卧 · 暖象牙白", 0xf7ecdc],
+    ["guest", "次卧一 · 亚麻米白", 0xf6ebda],
+    ["flex", "次卧二 · 灰绿米白", 0xf1efe2],
+    ["child", "儿童房 · 柔和米白", 0xf8ecdf],
+  ]) {
+    const paint = finish.clone();
+    paint.name = name;
+    paint.color.setHex(color);
+    paint.userData.paintFill = [.24, .185, .14];
+    finishes.push(paint);
+    finishByRoom.set(id, finishes.length);
+  }
+
+  const ceiling = new THREE.MeshStandardMaterial({
+    name: "大成乐府 · 杏白顶漆", color: creamCeiling, roughness: .91, side: THREE.DoubleSide,
+  });
+  Object.assign(ceiling.userData, {neutralPaint: true, paintFill: [.38, .31, .26], continuousPaint: true});
+  const bedroomCeiling = ceiling.clone();
+  bedroomCeiling.userData.paintFill = [.25, .22, .18];
+  for (const room of layout.rooms) {
+    const lid = nodes.get(room.name + " ceiling");
+    if (lid?.isMesh && lid.visible && !room.excludeFromRoutes) {
+      lid.material = finishByRoom.has(room.id) ? bedroomCeiling : ceiling;
+    }
+  }
+
+  const publicJunctions = new Set([
+    "室内分隔.005", "室内分隔.021", "V2 architecture · wall wall-child-laundry.002",
+  ]);
+  const lintels = new Set(layout.openings.filter(opening =>
+    opening.roomIds.some(id => rooms.some(room => room.id === id))).map(opening => "Above " + opening.id));
+  for (const [name, node] of nodes) {
+    if (!node.isMesh || node.material?.name !== plaster.name || !node.geometry.hasAttribute("normal")) continue;
+    const atJunction = publicJunctions.has(name);
+    setWallFaceFinishes(THREE, node, finishes, (normal, point) => {
+      if (atJunction && normal.x > .95) return 1;
+      if (normal.y < -.95 && lintels.has(name)) return 1;
+      if (Math.abs(normal.y) >= .5) return 0;
+      const sample = [point.x + .135 * normal.x, point.z + .135 * normal.z];
+      const room = rooms.find(room => containsPoint(sample, room.polygon));
+      return room ? finishByRoom.get(room.id) ?? 1 : 0;
+    });
   }
 }
 
@@ -250,38 +570,6 @@ async function fitSofaWall(THREE, layout, nodes) {
   const original = new THREE.Box3().setFromObject(painting).getCenter(new THREE.Vector3());
   const offset = new THREE.Vector3(0, 0, centerZ - original.z);
   for (const node of nodes.values()) {
-    if (node.userData.shared_scene_wall_id === partition.id) {
-      // The saved Cycles chart includes shadows of the old sofa and artwork.
-      // Use the current shadow casters and room probes on this side only.
-      node.userData.liveWallLightingRoom = "living";
-      // Give only the sofa-facing triangles the new chalk-white finish. The
-      // original warm plaster and its normal texture still serve the bedroom.
-      const original = node.material;
-      const chalk = original.clone();
-      chalk.name = "沙发墙 · 杏白矿物涂层";
-      chalk.map = null;
-      chalk.color.setHex(0xf5efe6);
-      chalk.userData.neutralPaint = true;
-      chalk.dithering = true;
-      // Sample the room in front of this finish. A probe grid cell is about
-      // as wide as the partition and can otherwise blend in the bedroom.
-      chalk.userData.probeSampleOffset = [partition.thicknessM, 0];
-      const geometry = node.geometry.clone();
-      const normals = geometry.getAttribute("normal");
-      const normalMatrix = new THREE.Matrix3().getNormalMatrix(node.matrixWorld);
-      const direction = new THREE.Vector3();
-      const count = geometry.index?.count ?? normals.count;
-      geometry.clearGroups();
-      for (let i = 0; i < count; i += 3) {
-        direction.fromBufferAttribute(normals, geometry.index?.getX(i) ?? i).applyNormalMatrix(normalMatrix);
-        const index = direction.x > 0.95 ? 1 : 0;
-        const last = geometry.groups.at(-1);
-        if (last && last.materialIndex === index) last.count += 3;
-        else geometry.addGroup(i, 3, index);
-      }
-      node.geometry = geometry;
-      node.material = [original, chalk];
-    }
     if (node.userData.render_detail !== "decor.calm_linen_art") continue;
     const world = node.getWorldPosition(new THREE.Vector3()).add(offset);
     node.position.copy(node.parent.worldToLocal(world));
@@ -346,5 +634,8 @@ export async function fitCreamLivingRooms(THREE, model, layout, stone, lights) {
     cabinet(THREE, model, item, finishes, count, floating);
   }
   fitCove(THREE, model, nodes, lights);
+  joinPublicWalls(THREE, model, layout, nodes);
+  fitKitchenCorner(THREE, model, layout, nodes);
+  fitContinuousPaint(THREE, layout, nodes, lights);
   await Promise.all([paveSharedRooms(THREE, model, layout, nodes), fitSofaWall(THREE, layout, nodes)]);
 }

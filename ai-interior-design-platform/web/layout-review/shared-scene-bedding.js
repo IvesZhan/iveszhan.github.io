@@ -358,7 +358,7 @@ function clothWithContactLighting(source, geometry) {
   return fabric;
 }
 
-function fitSimulatedBedding(T, cover, deck, drape, cotton, lining, knit, relief, withThrow) {
+function fitSimulatedBedding(T, cover, deck, drape, cotton, lining, knit, relief, withThrow, wallZ) {
   if (!drape || !cover.parent) return false;
   const size = drape.userData.mattressSizeMeters;
   if (!Array.isArray(size) || size.length !== 2 ||
@@ -395,6 +395,33 @@ function fitSimulatedBedding(T, cover, deck, drape, cotton, lining, knit, relief
   drape.applyMatrix4(cover.matrix);
   drape.userData.v2_item_id = cover.userData.v2_item_id;
   cover.parent.add(drape);
+  if (Number.isFinite(wallZ)) {
+    // Tuck only the far hem into the space between mattress and wall.
+    // The free side keeps the original simulated folds and falloff.
+    const limit = drape.getWorldPosition(new T.Vector3());
+    limit.z = wallZ - .006;
+    drape.worldToLocal(limit);
+    const side = Math.sign(limit.x);
+    const edge = size[0] / 2;
+    if (Math.abs(limit.x) > edge) drape.traverse(part => {
+      if (!part.isMesh || !part.visible) return;
+      const source = part.geometry;
+      source.computeBoundingBox();
+      const hem = side < 0 ? -source.boundingBox.min.x : source.boundingBox.max.x;
+      if (hem <= Math.abs(limit.x)) return;
+      const geometry = source.clone();
+      const positions = geometry.getAttribute("position");
+      const foldDepth = (Math.abs(limit.x) - edge) / (hem - edge);
+      for (let i = 0; i < positions.count; i++) {
+        const distance = side * positions.getX(i);
+        if (distance > edge) positions.setX(i, side * (edge + (distance - edge) * foldDepth));
+      }
+      geometry.computeVertexNormals();
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      part.geometry = geometry;
+    });
+  }
   cover.visible = false;
   return true;
 }
@@ -423,6 +450,7 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
   const palette={master:[0xf5eee2,0xfff9ed],guest:[0xebded3,0xfaf4eb],
     flex:[0xd9dfd0,0xf3f3e8],child:[0xd9e5d3,0xfcf7eb]};
   const usesDrapedBedding = roomId => ["master", "guest", "flex", "child"].includes(roomId);
+  const childSideWall = layout?.walls.find(wall => wall.id === "wall-child-laundry");
   const loadDrape = file => new GLTFLoader().loadAsync(new URL("./assets/models/" + file, import.meta.url).href)
     .then(gltf => gltf.scene).catch(() => null);
   const hasSingleBed = beds.some(cover => saved.get(cover.userData.v2_item_id)?.roomId === "child");
@@ -483,7 +511,9 @@ export async function dressSavedBeds(T,meshes,beds,layout,cotton) {
         lumbarMaterial.normalScale?.setScalar(1.20);
         lumbarMaterial.color.setHex(lumbarMap ? 0xe0d9d2 : 0xaaa399);
       }
-      if (!fitSimulatedBedding(T, cover, deck, drape, cloth, turned, throwFabric, relief, master || item.roomId === "flex")) {
+      const wallZ = item.roomId === "child" && childSideWall
+        ? childSideWall.start[1] - childSideWall.thicknessM / 2 : undefined;
+      if (!fitSimulatedBedding(T, cover, deck, drape, cloth, turned, throwFabric, relief, master || item.roomId === "flex", wallZ)) {
         if (item.roomId === "child") dressCover(T,cover,deck,item,cloth,turned,index);
         else dressMasterBed(T,cover,deck,cloth,turned,throwFabric);
       }

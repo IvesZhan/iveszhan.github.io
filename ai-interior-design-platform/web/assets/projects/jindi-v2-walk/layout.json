@@ -2030,8 +2030,8 @@
       "name": "单人床",
       "roomId": "child",
       "center": [
-        5.3,
-        -2.18
+        5.279,
+        -1.978
       ],
       "widthM": 1.2,
       "depthM": 1.98,
@@ -2394,19 +2394,19 @@
     },
     {
       "id": "fmwxk44u324",
-      "name": "书桌",
+      "name": "儿童学习桌",
       "roomId": "child",
       "center": [
-        4.55,
-        -3.36
+        4.5,
+        -3.045
       ],
-      "widthM": 1.1,
-      "depthM": 0.52,
-      "heightM": 0.75,
+      "widthM": 0.74,
+      "depthM": 0.42,
+      "heightM": 0.66,
       "bottomM": 0,
       "rotationRad": 4.71238898038469,
       "editorType": "desk",
-      "editorColor": "#d3b792",
+      "editorColor": "#c8baa2",
       "editorRotationDeg": 270
     },
     {
@@ -2414,8 +2414,8 @@
       "name": "椅子",
       "roomId": "child",
       "center": [
-        5.06,
-        -3.36
+        5.0,
+        -3.045
       ],
       "widthM": 0.42,
       "depthM": 0.43,
@@ -2423,7 +2423,7 @@
       "bottomM": 0,
       "rotationRad": 1.5707963267948966,
       "editorType": "chair",
-      "editorColor": "#d7c3a4",
+      "editorColor": "#a5b197",
       "editorRotationDeg": 90
     },
     {
@@ -2603,38 +2603,6 @@
       "editorColor": "#efe6d8"
     },
     {
-      "id": "v2-guest-second-nightstand",
-      "name": "次卧一床尾侧床头柜",
-      "roomId": "guest",
-      "center": [
-        0.31,
-        -7.355
-      ],
-      "widthM": 0.34,
-      "depthM": 0.3,
-      "heightM": 0.46,
-      "bottomM": 0,
-      "rotationRad": 4.71238898038469,
-      "editorType": "nightstand",
-      "editorColor": "#e8ddce"
-    },
-    {
-      "id": "v2-flex-second-nightstand",
-      "name": "次卧二第二床头柜",
-      "roomId": "flex",
-      "center": [
-        6.85,
-        -7.17
-      ],
-      "widthM": 0.34,
-      "depthM": 0.3,
-      "heightM": 0.46,
-      "bottomM": 0,
-      "rotationRad": 1.5707963267948966,
-      "editorType": "nightstand",
-      "editorColor": "#e8ddce"
-    },
-    {
       "id": "v2-master-window-chair",
       "name": "主卧窗边休闲椅",
       "roomId": "master",
@@ -2797,16 +2765,16 @@
       ],
       "walkView": {
         "positionM": [
-          10.67,
+          10.65,
           1.56,
-          -10.51
+          -8.76
         ],
         "targetM": [
-          11.7,
-          1.07,
-          -9.78
+          11.28,
+          1.2,
+          -10.38
         ],
-        "verticalFovDeg": 74
+        "verticalFovDeg": 66
       }
     },
     {

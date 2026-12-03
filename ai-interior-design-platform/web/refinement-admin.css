@@ -35,6 +35,7 @@
 #delivery-form label small { font-weight: 450; }
 #delivery-form select, #delivery-form input, #delivery-form textarea { display: block; margin-top: 6px; width: 100%; font-weight: 450; }
 #delivery-form textarea { resize: vertical; }
+.worksheet-action { display: flex; flex-wrap: wrap; gap: 8px; }
 #deliver, #login, #more { width: fit-content; }
 #more { margin-top: 10px; }
 .file-preview { display: flex; flex-wrap: wrap; gap: 10px; }

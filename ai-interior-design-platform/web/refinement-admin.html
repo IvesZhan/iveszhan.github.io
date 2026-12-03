@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#fbfbf6">
   <title>精修制作后台 · 交换空间</title>
   <link rel="stylesheet" href="./styles.css?v=cream-stills">
-  <link rel="stylesheet" href="./refinement-admin.css">
+  <link rel="stylesheet" href="./refinement-admin.css?v=refinement-workflow">
   <link rel="stylesheet" href="./refinement-images.css">
 </head>
 <body class="refinement-admin">
@@ -56,6 +56,12 @@
           <div class="production-head"><h3>制作副本</h3><a class="ghost-action" id="open-studio">进入 3D 工作台</a></div>
           <form id="delivery-form">
             <label>交付对应的制作版本<select id="work-version" required disabled></select></label>
+            <div class="worksheet-action">
+              <button type="button" id="build-worksheet" class="ghost-action" disabled>生成精修工作单</button>
+              <button type="button" id="copy-worksheet" class="ghost-action" hidden>复制工作单</button>
+            </div>
+            <textarea id="worksheet" rows="10" aria-label="精修工作单" readonly hidden></textarea>
+            <p id="worksheet-status" role="status" aria-live="polite"></p>
             <label>成品图<input id="files" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple required aria-describedby="formats"></label>
             <small id="formats">支持 JPG、PNG 和 WebP。最多 8 张，每张 8 MB 以内，共 16 MB 以内。</small>
             <div id="file-preview" class="file-preview"></div>
@@ -73,6 +79,6 @@
       </article>
     </div>
   </main>
-  <script type="module" src="./refinement-admin.js"></script>
+  <script type="module" src="./refinement-admin.js?v=refinement-workflow"></script>
 </body>
 </html>

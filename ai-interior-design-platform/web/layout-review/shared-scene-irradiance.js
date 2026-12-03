@@ -595,19 +595,31 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
   const wallField = wallIrradianceField(model, input.wallIrradiance, liveWallRooms);
   const materials = new Map();
   const scoped = Array.isArray(input.roomEmitters) && input.roomEmitters.length > 0;
+  const windowHead = Math.max(0, ...scene.openings.filter(opening => opening.kind === "window")
+    .map(opening => opening.sillM + opening.heightM));
+  // The shadow filter can sample across the roof edge. Downward sun cannot
+  // reach an interior wall above the highest window head in this apartment.
+  const interiorWallLights = roomScopedLights.replace("getDirectionalLightInfo( directionalLight, directLight );",
+    `getDirectionalLightInfo( directionalLight, directLight );
+     if (inverseTransformDirection(directionalLight.direction, viewMatrix).y > 0.0) {
+       directLight.color *= 1.0 - smoothstep(${windowHead.toFixed(3)}, ${(windowHead + .02).toFixed(3)}, vSharedProbePosition.y);
+     }`);
   model.traverse((object) => {
     if (!object.isMesh) return;
     for (const material of [].concat(object.material || [])) {
       if (!material.isMeshStandardMaterial || materials.has(material)) continue;
       const previous = material.onBeforeCompile;
       const cacheKey = material.customProgramCacheKey();
-      const hasWallMap = wallField?.materials.has(material);
+      const hasWallMap = !material.userData.continuousPaint && wallField?.materials.has(material);
+      const constrainDirectSun = scoped && windowHead > 0 && material.userData.interiorWallPaint;
       const sourceVisibility = Boolean(material.userData.floorOcclusion && ceilingLight);
       const offset = material.userData.probeSampleOffset;
       const neutralPaint = Boolean(material.userData.neutralPaint);
+      const paintFill = material.userData.paintFill ?? 0;
+      const paintFillGLSL = [].concat(paintFill).map(value => value.toFixed(3)).join(", ");
       const previousCache = material.customProgramCacheKey;
       materials.set(material, { previous, previousCache });
-      material.customProgramCacheKey = () => `${cacheKey}:shared-irradiance-v2:${Number(Boolean(hasWallMap))}:${Number(scoped)}:${Boolean(offset)}:${sky.length}:${field.hasRoomBounce}:${sourceVisibility}:${neutralPaint}`;
+      material.customProgramCacheKey = () => `${cacheKey}:shared-irradiance-v2:${Number(Boolean(hasWallMap))}:${Number(scoped)}:${Boolean(offset)}:${sky.length}:${field.hasRoomBounce}:${sourceVisibility}:${neutralPaint}:${paintFill}:${constrainDirectSun ? windowHead : 0}`;
       material.onBeforeCompile = (shader, renderer) => {
         previous.call(material, shader, renderer);
         if (neutralPaint) {
@@ -615,7 +627,7 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
           shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
             vec3 balancePaintIrradiance(vec3 light) {
               float luminance = dot(light, vec3(0.2126, 0.7152, 0.0722));
-              return mix(light, vec3(luminance), 0.62);
+              return mix(light, vec3(luminance), 0.62) + vec3(${paintFillGLSL});
             }`);
         }
         shader.uniforms.sharedProbeField = { value: field.texture };
@@ -647,7 +659,7 @@ export function attachSharedSceneIrradiance(model, scene, input, openRoomIds = [
               vec2 floorUV = (vPavingMeters - floorExtent.xy) / (floorExtent.zw - floorExtent.xy);
               vec2 floorVisibility = 1.0 - texture2D(floorOcclusion, floorUV).gb;
             #endif
-            ${scoped ? roomScopedLights : "#include <lights_fragment_begin>"}
+            ${constrainDirectSun ? interiorWallLights : scoped ? roomScopedLights : "#include <lights_fragment_begin>"}
             #if defined(RE_IndirectDiffuse)
               float sharedApertureCoverage = 0.0;
               vec3 sharedWindowFill = ${sky.length ? "getWindowSkylight(geometryNormal, sharedApertureCoverage)" : "vec3(0.0)"};

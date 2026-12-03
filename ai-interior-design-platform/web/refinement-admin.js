@@ -11,6 +11,7 @@ const requestedId = /^rr-[a-f0-9]{32}$/.test(query.get("request")) ? query.get("
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 
 let rows = [], nextCursor, listCall, detailCall, activeId = requestedId, current, busy = false;
+let worksheetCall;
 const drafts = new Map();
 const previewUrls = [];
 const dateLabel = date => date ? dateFormat.format(new Date(date)) : "—";
@@ -25,6 +26,7 @@ function handleError(id, error) {
   if ([401, 403].includes(error.status)) {
     if (error.status === 401) sessionStorage.removeItem(REALTIME_SESSION_KEY);
     detailCall?.abort();
+    clearWorksheet();
     feedbackCall?.abort();
     el("case-feedback").hidden = true;
     el("case-feedback").open = false;
@@ -163,7 +165,48 @@ function studioLink(request, versionId) {
   return url.href;
 }
 
+function clearWorksheet() {
+  worksheetCall?.abort();
+  worksheetCall = null;
+  el("worksheet").value = "";
+  el("worksheet").hidden = el("copy-worksheet").hidden = true;
+  message("worksheet-status");
+}
+
+function updateWorksheetActions() {
+  el("build-worksheet").disabled = busy || Boolean(worksheetCall) || el("work-version").disabled || !el("work-version").value;
+  el("copy-worksheet").disabled = busy;
+}
+
+async function generateWorksheet() {
+  const request = current;
+  const versionId = el("work-version").value;
+  if (!request?.workProjectId || !versionId || el("build-worksheet").disabled) return;
+  clearWorksheet();
+  const signal = (worksheetCall = new AbortController()).signal;
+  updateWorksheetActions();
+  message("worksheet-status", "正在读取制作版本并检查动线、门洞和柜前空间…");
+  try {
+    const [{ buildRefinementWorksheet }, { version }] = await Promise.all([
+      import("./refinement-workflow.js?v=refinement-workflow"),
+      requestRealtime(base, `/realtime-projects/${request.workProjectId}/versions/${versionId}`, { signal }),
+    ]);
+    if (signal.aborted) return;
+    const worksheet = await buildRefinementWorksheet(request, version);
+    if (signal.aborted) return;
+    el("worksheet").value = worksheet;
+    el("worksheet").hidden = el("copy-worksheet").hidden = false;
+    message("worksheet-status", "工作单已生成，含平面初筛和全屋精修标准。");
+  } catch (error) {
+    if (!signal.aborted) handleError("worksheet-status", error);
+  } finally {
+    if (!signal.aborted) worksheetCall = null;
+    updateWorksheetActions();
+  }
+}
+
 async function renderDetail(req, signal) {
+  clearWorksheet();
   current = req;
   el("title").textContent = req.projectTitle;
   el("requester").textContent = req.requesterId;
@@ -191,6 +234,7 @@ async function renderDetail(req, signal) {
   const select = el("work-version");
   select.replaceChildren();
   select.disabled = true;
+  updateWorksheetActions();
   const draft = drafts.get(req.id);
   el("delivery-form").reset();
   if (draft?.files) el("files").files = draft.files;
@@ -207,6 +251,7 @@ async function renderDetail(req, signal) {
     }
     select.value = data.versions.some(v => v.id === draft?.version) ? draft.version : data.project.activeVersionId;
     select.disabled = busy;
+    updateWorksheetActions();
     el("open-studio").href = studioLink(req, select.value);
     fileSelection();
   } catch (error) {
@@ -218,6 +263,7 @@ async function selectRequest(id, focus = false) {
   if (busy) return;
   stashDraft();
   detailCall?.abort();
+  clearWorksheet();
   const signal = (detailCall = new AbortController()).signal;
   clearPreviews();
   current = null;
@@ -242,6 +288,7 @@ function lock(value) {
   for (const id of ["refresh", "more", "filter", "claim", "files", "note"]) el(id).disabled = value;
   el("work-version").disabled = value || !el("work-version").options.length;
   el("open-studio").inert = value;
+  updateWorksheetActions();
   fileSelection();
   renderList();
 }
@@ -333,8 +380,25 @@ el("more").onclick = () => loadList({ more: true });
 el("claim").onclick = () => processRequest("claim");
 el("files").onchange = previewFiles;
 el("work-version").onchange = () => {
+  clearWorksheet();
   if (current?.workProjectId) el("open-studio").href = studioLink(current, el("work-version").value);
+  updateWorksheetActions();
   fileSelection();
+};
+el("build-worksheet").onclick = generateWorksheet;
+el("copy-worksheet").onclick = async () => {
+  const worksheet = el("worksheet");
+  if (worksheet.hidden) return;
+  const value = worksheet.value;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (worksheet.value === value) message("worksheet-status", "已复制精修工作单。");
+  } catch {
+    if (worksheet.value !== value) return;
+    worksheet.focus();
+    worksheet.select();
+    message("worksheet-status", "已选中工作单文字，可手动复制。");
+  }
 };
 el("delivery-form").onsubmit = event => {
   event.preventDefault();
@@ -346,6 +410,6 @@ el("delivery-form").onsubmit = event => {
   payload.set("revision", el("work-version").selectedOptions[0].dataset.revision);
   processRequest("deliver", payload);
 };
-window.addEventListener("pagehide", () => { listCall?.abort(); detailCall?.abort(); clearPreviews(); });
+window.addEventListener("pagehide", () => { listCall?.abort(); detailCall?.abort(); clearWorksheet(); clearPreviews(); });
 window.addEventListener("pageshow", event => { if (event.persisted) loadList({ preferred: activeId }); });
 loadList({ preferred: requestedId });

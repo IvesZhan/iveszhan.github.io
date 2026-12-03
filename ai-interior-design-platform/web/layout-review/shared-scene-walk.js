@@ -3,10 +3,10 @@ import { GLTFLoader } from "./vendor/addons/loaders/GLTFLoader.js";
 import { getLayoutBounds, loadLayoutScene } from "./scene.js";
 import { createWalkNavigation } from "./walk-navigation.js?v=bath-walk";
 import { planWalkRoute } from "./walk-route.js";
-import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=jindi-entry-finishes";
+import { attachSharedSceneIrradiance } from "./shared-scene-irradiance.js?v=jindi-room-finish";
 import { bakeFloorOcclusion } from "./shared-scene-floor-occlusion.js?v=study-contact";
 import { createSharedFloorReflection } from "./shared-scene-floor-reflection.js?v=responsive-lighting";
-import { addLivingDetails } from "./shared-scene-living-details.js?v=jindi-entry-finishes";
+import { addLivingDetails } from "./shared-scene-living-details.js?v=jindi-room-finish";
 import { addSharedBathroomDoors, prepareSharedBathrooms } from "./shared-scene-bathrooms.js?v=wall-shower";
 import { createSharedSpecularProbe, prepareRoomSpecular } from "./shared-scene-specular.js?v=responsive-lighting";
 import { loadBakedLighting } from "./shared-scene-baked-light.js";
@@ -52,6 +52,51 @@ function fullyOpenDoor(door) {
   return { ...door, authoredTip: door.openTip, openTip };
 }
 
+function bindLegacyDoorPivots(model, scene, doors) {
+  const leafNames = new Map([
+    ["master-bath-door", "Open V2 door leaf"],
+    ["master-door", "Open V2 door leaf.001"],
+    ["public-bath-door", "Open V2 door leaf.003"],
+    ["flex-door", "Open V2 door leaf.004"],
+    ["guest-door", "Open V2 door leaf.005"],
+  ]);
+  const nodes = new Map();
+  model.traverse(node => nodes.set(node.userData.name || node.name, node));
+  const registered = new Set(doors.map(door => door.openingId));
+  const additional = [];
+  for (const opening of scene.openings) {
+    if (!leafNames.has(opening.id) || registered.has(opening.id)) continue;
+    const leaf = nodes.get(leafNames.get(opening.id));
+    if (!leaf?.isMesh) continue;
+    leaf.geometry.computeBoundingBox();
+    const { min, max } = leaf.geometry.boundingBox;
+    const ends = [min.x, max.x].map(x => leaf.localToWorld(new THREE.Vector3(x, 0, (min.z + max.z) / 2)));
+    const [start, end] = opening.segment;
+    const [jamb, latch] = opening.hinge === "end" ? [end, start] : [start, end];
+    const distances = ends.map(p => Math.hypot(p.x - jamb[0], p.z - jamb[1]));
+    const hingeIndex = distances[0] <= distances[1] ? 0 : 1;
+    if (distances[hingeIndex] > .12) continue;
+    const hingePoint = ends[hingeIndex];
+    const tip = ends[1 - hingeIndex];
+    const width = Math.hypot(tip.x - hingePoint.x, tip.z - hingePoint.z);
+    const span = Math.hypot(latch[0] - jamb[0], latch[1] - jamb[1]);
+    const hinge = [hingePoint.x, hingePoint.z];
+    const closedTip = hinge.map((p, index) => p + (latch[index] - jamb[index]) * width / span);
+    const openTip = [tip.x, tip.z];
+    const pivot = new THREE.Group();
+    pivot.name = `walk-hinge:${opening.id}`;
+    model.worldToLocal(pivot.position.copy(hingePoint));
+    model.add(pivot);
+    pivot.attach(leaf);
+    // Keep the existing open pose and use the same leaf geometry for collisions.
+    additional.push({
+      openingId: opening.id, nodeName: pivot.name, hinge, closedTip, openTip, authoredTip: openTip,
+      thicknessM: max.z - min.z, initiallyOpen: true,
+    });
+  }
+  return additional;
+}
+
 function bindDoorMeshes(model, doors) {
   const nodes = new Map();
   model.traverse((node) => {
@@ -73,6 +118,47 @@ function bindDoorMeshes(model, doors) {
       setOpen(open) { node.quaternion.copy(open ? openedPose : closedPose); },
     }];
   }));
+}
+
+function bindLaundrySlider(model, scene) {
+  const opening = scene.openings.find(entry => entry.id === "child-laundry-door" && entry.doorType === "sliding");
+  if (!opening) return null;
+  const parts = [];
+  const bounds = new THREE.Box3();
+  model.traverse(node => {
+    const name = node.userData.name || node.name;
+    if (node.isMesh && node.userData.shared_scene_opening_id === opening.id &&
+        /^洗晒区移门 · (磨砂玻璃扇|移门竖框|移门横框|拉手)(?:\.\d+)?$/.test(name)) {
+      parts.push(node);
+      bounds.expandByObject(node);
+    }
+  });
+  if (!parts.length) return null;
+  const width = bounds.max.x - bounds.min.x;
+  const [jambStart, jambEnd] = opening.segment.map(([x]) => x).sort((a, b) => a - b);
+  const parked = bounds.getCenter(new THREE.Vector3());
+  // Keep the hanging leaf on the model's existing rail, with room at both jambs.
+  const closed = parked.clone();
+  closed.x = (jambStart + jambEnd) / 2;
+  const segment = midpoint => ({
+    start: [midpoint.x - width / 2, midpoint.z],
+    end: [midpoint.x + width / 2, midpoint.z],
+    thicknessM: bounds.max.z - bounds.min.z,
+  });
+  const node = new THREE.Group();
+  node.name = "洗晒区移门 · 活动门扇";
+  model.add(node);
+  const openPosition = model.worldToLocal(parked.clone());
+  const closedPosition = model.worldToLocal(closed.clone());
+  node.position.copy(openPosition);
+  for (const part of parts) node.attach(part);
+  return {
+    door: {
+      id: opening.id, opened: segment(parked), closed: segment(closed),
+      heightM: opening.heightM, initiallyOpen: true,
+    },
+    visual: { node, setOpen(open) { node.position.copy(open ? openPosition : closedPosition); } },
+  };
 }
 
 function softenDaylightShadows(model, sun) {
@@ -206,17 +292,8 @@ export async function mountSharedSceneWalk(container, {
   const requestedPosition = initialPose?.position ?? initialPose?.positionM;
   const eyeHeight = isVector(requestedPosition, 3) && requestedPosition[1] > 0
     ? requestedPosition[1] : 1.56;
-  const hingedDoors = doors.map(fullyOpenDoor);
   const bathrooms = prepareSharedBathrooms(scene);
-  const slidingDoors = bathrooms?.doors ?? [];
-  const navigation = createWalkNavigation(scene, {
-    eyeHeight, includeDoorLeaves: hingedDoors.length > 0, doorGeometry: hingedDoors,
-    fixedPanels: [...fixedPanels, ...slidingDoors.map(door => door.fixed)], slidingDoors,
-  });
-  if (doors.some(({ openingId }) => !navigation.doorLeaf(openingId))) {
-    throw new Error("漫游门扇和保存的门洞无法对应。");
-  }
-  const initial = selectInitialPose(scene, navigation, initialPose);
+  const bathroomDoors = bathrooms?.doors ?? [];
   const [gltf, baked] = await Promise.all([
     new GLTFLoader().parseAsync(modelBuffer, new URL(".", modelUrl).href),
     loadBakedLighting(walkPresentation?.bakedLighting, modelUrl),
@@ -224,10 +301,28 @@ export async function mountSharedSceneWalk(container, {
   const model = gltf.scene;
   // The finish pass can reposition luminaires; preserve the loaded bundle for remounts.
   const lightField = irradiance?.roomEmitters ? { ...irradiance, roomEmitters: irradiance.roomEmitters.map((light) => ({ ...light })) } : irradiance;
+  let navigation;
+  let initial;
   let visuals;
   let renderer;
   try {
+    const hingedDoors = doors.map(fullyOpenDoor);
+    let laundrySlider;
+    if (walkPresentation?.livingDetails?.profile === "jindi-v2-cream") {
+      hingedDoors.push(...bindLegacyDoorPivots(model, scene, hingedDoors));
+      laundrySlider = bindLaundrySlider(model, scene);
+    }
+    const slidingDoors = laundrySlider ? [...bathroomDoors, laundrySlider.door] : bathroomDoors;
+    navigation = createWalkNavigation(scene, {
+      eyeHeight, includeDoorLeaves: hingedDoors.length > 0, doorGeometry: hingedDoors,
+      fixedPanels: [...fixedPanels, ...bathroomDoors.map(door => door.fixed)], slidingDoors,
+    });
+    if (hingedDoors.some(({ openingId }) => !navigation.doorLeaf(openingId))) {
+      throw new Error("漫游门扇和保存的门洞无法对应。");
+    }
+    initial = selectInitialPose(scene, navigation, initialPose);
     visuals = bindDoorMeshes(model, hingedDoors);
+    if (laundrySlider) visuals.set(laundrySlider.door.id, laundrySlider.visual);
     await addLivingDetails(THREE, model, walkPresentation?.livingDetails, scene, lightField?.roomEmitters ?? []);
     for (const [id, door] of addSharedBathroomDoors(THREE, model, bathrooms)) visuals.set(id, door);
     renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -423,10 +518,12 @@ export async function mountSharedSceneWalk(container, {
 
   function setViewpoint(view) {
     const candidate = view?.position;
-    if (disposed || !isVector(candidate, 3) || !isVector(view.target, 3) ||
-        !navigation.canOccupy([candidate[0], candidate[2]])) return false;
+    if (disposed || !isVector(candidate, 3) || !isVector(view.target, 3)) return false;
+    const requested = [candidate[0], candidate[2]];
+    const next = navigation.canOccupy(requested) ? requested : navigation.spawn(view.roomId, requested);
+    if (!next) return false;
     clearInput();
-    position = [candidate[0], candidate[2]];
+    position = next;
     if (Number.isFinite(view.verticalFov)) {
       camera.fov = THREE.MathUtils.clamp(view.verticalFov, 28, 85);
       camera.updateProjectionMatrix();

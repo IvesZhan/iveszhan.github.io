@@ -51,9 +51,10 @@ export async function finishJoinery(THREE, model) {
   const wood = new THREE.MeshStandardMaterial({name:'奶油风 · 清漆白橡木皮',...woodMaps,
     color:woodMaps.map ? 0xfffaf1 : 0xcebb9e, normalScale:new THREE.Vector2(.17,.17), roughness:.62});
   const entranceWood = wood.clone();
-  entranceWood.name = "入户门 · 烟熏木纹";
-  entranceWood.color.setHex(woodMaps.map ? 0x887d75 : 0x70584b);
-  entranceWood.normalScale.setScalar(.09);
+  entranceWood.name = "入户门 · 暖灰胡桃木";
+  entranceWood.color.setHex(woodMaps.map ? 0xd9d4cd : 0xb6a08d);
+  entranceWood.normalScale.setScalar(.07);
+  if (woodMaps.map) applyWoodWash(THREE, entranceWood, 0xb6a08d, .68);
   const studyOak = wood.clone();
   studyOak.name = "儿童房 · 蜜白橡木";
   studyOak.normalScale.setScalar(.09);

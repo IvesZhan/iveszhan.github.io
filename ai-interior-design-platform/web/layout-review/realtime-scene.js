@@ -296,6 +296,22 @@ function itemFootprint(item, padding = 0) {
   return footprint(item.center, item.widthM + 2 * padding, item.depthM + 2 * padding, item.rotationRad);
 }
 
+export function findWardrobeAccessRisks(scene) {
+  const items = scene.items.map(item => ({ item, box: itemFootprint(item) }));
+  // A plan normally has no cabinet hinge or drawer travel. Screen the front
+  // zone for obstructions without claiming the actual opening angle.
+  const depthM = 0.50;
+  return items.flatMap(({ item: cabinet, box }) => {
+    if (cabinet.editorType !== "wardrobe" || !cabinet.roomId) return [];
+    const front = footprint(offset(box.center, box.across, box.halfDepth + depthM / 2),
+      cabinet.widthM, depthM, cabinet.rotationRad);
+    const blockers = items.filter(({ item, box: obstacle }) => item !== cabinet && item.roomId === cabinet.roomId &&
+      item.bottomM < Math.min(1.4, cabinet.bottomM + cabinet.heightM) &&
+      item.bottomM + item.heightM > Math.max(.1, cabinet.bottomM) && overlapping(front, obstacle));
+    return blockers.length ? [{ cabinet, blockers: blockers.map(({ item }) => item), depthM }] : [];
+  });
+}
+
 function inRoom(placement, polygon, boundary) {
   const { center, along, across, halfWidth, halfDepth } = placement;
   return [1, -1].every((side) => [1, -1].every((front) => containsPoint(offset(offset(center, along, side * halfWidth), across, front * halfDepth), polygon))) &&
