@@ -11,7 +11,12 @@
   "model": {
     "url": "scene.glb",
     "sha256": "08c09b718a5b118d59011a3f5d54efa22b87a7890b0b8e16b58890b9864a89f7",
-    "bytes": 47143724
+    "bytes": 47143724,
+    "mobile": {
+      "url": "scene-mobile.glb",
+      "sha256": "4ae919f84b6dd93d2e74e50731405b2c01cf3d4232ae8704cce8ea24d7b39060",
+      "bytes": 18434248
+    }
   },
   "views": [
     {
