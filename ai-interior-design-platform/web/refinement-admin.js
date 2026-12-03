@@ -25,6 +25,11 @@ function handleError(id, error) {
   if ([401, 403].includes(error.status)) {
     if (error.status === 401) sessionStorage.removeItem(REALTIME_SESSION_KEY);
     detailCall?.abort();
+    feedbackCall?.abort();
+    el("case-feedback").hidden = true;
+    el("case-feedback").open = false;
+    el("feedback-entries").replaceChildren();
+    el("feedback-project").replaceChildren();
     el("workspace").hidden = true;
     el("login").hidden = error.status !== 401;
     const login = new URL("./", location.href);
@@ -87,6 +92,8 @@ async function loadList({ more = false, preferred } = {}) {
     if (!data.canManage) throw Object.assign(new Error("当前账号没有制作后台权限。"), { status: 403 });
     el("login").hidden = true;
     el("workspace").hidden = false;
+    el("case-feedback").hidden = false;
+    if (!more && el("case-feedback").open) loadCaseFeedback({ refresh: true });
     message("page-status");
     rows = more ? rows.concat(data.requests) : data.requests;
     nextCursor = data.nextCursor;
@@ -274,6 +281,52 @@ async function processRequest(action, body) {
   }
 }
 
+let feedbackCall;
+let feedbackCursor = null;
+async function loadCaseFeedback({ refresh = false, more = false } = {}) {
+  feedbackCall?.abort();
+  const signal = (feedbackCall = new AbortController()).signal;
+  const select = el("feedback-project");
+  const list = el("feedback-entries");
+  const moreButton = el("feedback-more");
+  if (!more) list.replaceChildren();
+  moreButton.hidden = true;
+  message("feedback-status", "正在读取案例反馈…");
+  try {
+    if (refresh) {
+      const { projects } = await requestRealtime(base, "/case-feedback", { signal });
+      if (signal.aborted) return;
+      const previous = select.value;
+      select.replaceChildren(...projects.map(p => new Option(`${p.title}（${p.count}）`, p.id)));
+      if (projects.some(p => p.id === previous)) select.value = previous;
+    }
+    if (!select.value) { message("feedback-status", "暂时没有案例反馈。"); return; }
+    const params = new URLSearchParams({ project: select.value });
+    if (more && feedbackCursor) params.set("before", feedbackCursor);
+    const { feedback, nextCursor } = await requestRealtime(base, "/case-feedback?" + params, { signal });
+    if (signal.aborted) return;
+    for (const entry of feedback) {
+      const li = document.createElement("li");
+      const meta = document.createElement("small");
+      meta.textContent = [`V${entry.versionNumber}`, dateLabel(entry.createdAt), entry.author, entry.roomId, entry.itemId].filter(Boolean).join(" · ");
+      const body = document.createElement("p");
+      body.className = "preserve-lines";
+      body.textContent = entry.message;
+      li.append(meta, body);
+      list.append(li);
+    }
+    feedbackCursor = nextCursor;
+    moreButton.hidden = !nextCursor;
+    message("feedback-status", list.childElementCount ? "" : "此案例暂无反馈。");
+  } catch (error) { if (!signal.aborted) handleError("feedback-status", error); }
+}
+
+el("case-feedback").ontoggle = () => {
+  if (el("case-feedback").open) loadCaseFeedback({ refresh: true });
+  else feedbackCall?.abort();
+};
+el("feedback-project").onchange = () => loadCaseFeedback();
+el("feedback-more").onclick = () => loadCaseFeedback({ more: true });
 el("refresh").onclick = () => loadList({ preferred: activeId });
 el("filter").onchange = () => loadList();
 el("more").onclick = () => loadList({ more: true });

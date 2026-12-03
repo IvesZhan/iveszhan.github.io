@@ -432,6 +432,35 @@ body.is-login-dialog-open {
   gap: 7px;
 }
 
+.login-form [hidden],
+.login-mode-switch[hidden],
+.login-status:empty {
+  display: none;
+}
+
+.login-dialog {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.login-status[data-state="info"] {
+  color: var(--muted);
+}
+
+.login-link {
+  color: var(--studio);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.login-mode-switch {
+  display: block;
+  margin: 12px auto 0;
+  padding: 6px 12px;
+}
+
 .login-form label span {
   color: var(--ink-2);
   font-size: 13px;
@@ -4142,3 +4171,18 @@ body[data-realtime-share] .app-main {
     animation-iteration-count: 1 !important;
   }
 }
+
+.scheme-refinement-dialog {
+  margin: auto;
+  width: min(960px, 96vw);
+  height: min(800px, 90dvh);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-strong);
+}
+.scheme-refinement-dialog::backdrop { background: rgb(32 40 33 / 34%); }
+.scheme-refinement-dialog form { display: flex; justify-content: flex-end; padding: 8px 12px; }
+.scheme-refinement-dialog iframe { display: block; width: 100%; height: calc(100% - 48px); border: 0; }
+.case-feedback-form { display: grid; gap: 10px; margin-top: 12px; max-width: 620px; }
+.case-feedback-form textarea { display: block; width: 100%; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; resize: vertical; }

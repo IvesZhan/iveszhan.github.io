@@ -5,6 +5,13 @@ import { showRefinementImages } from "./refinement-images.js";
 
 const el = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
+if (window.parent !== window && query.get("embedded") === "1") {
+  document.querySelector(".refine-header").hidden = true;
+  el("login").addEventListener("click", event => {
+    event.preventDefault();
+    parent.postMessage("refinement-login", location.origin);
+  });
+}
 const projectId = query.get("project");
 const versionId = query.get("version");
 const base = APP_CONFIG.api.realtimeBaseUrl.replace(/\/$/, "");
@@ -68,7 +75,7 @@ async function loadSource() {
   el("reload").hidden = true;
   message("feedback", "正在读取已保存的布局…");
   try {
-    const { project, version } = await api("/realtime-projects/" + projectId + "/versions/" + versionId);
+    const { project, version } = await api("/refinement-requests/source?" + new URLSearchParams({ projectId, versionId }));
     source = version;
     el("title").textContent = "申请全屋精修出图";
     el("source").textContent = project.title + " · " + savedVersionLabel(version.number, version.revision) + " · 按此版本已保存的家具布局制作";

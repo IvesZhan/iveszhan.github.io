@@ -19,6 +19,13 @@
     <div class="admin-heading"><h1>精修制作后台</h1><button type="button" class="ghost-action" id="refresh">刷新申请</button></div>
     <p id="page-status" role="status" aria-live="polite">正在读取制作申请…</p>
     <a id="login" class="ghost-action" href="./?view=refinement-admin" hidden>登录交换空间</a>
+    <details id="case-feedback" hidden>
+      <summary>案例反馈</summary>
+      <label>选择案例 <select id="feedback-project"></select></label>
+      <p id="feedback-status" role="status"></p>
+      <ul id="feedback-entries"></ul>
+      <button id="feedback-more" type="button" class="ghost-action" hidden>查看更多反馈</button>
+    </details>
     <div class="admin-columns" id="workspace" hidden>
       <aside aria-labelledby="list-title">
         <div class="list-head">

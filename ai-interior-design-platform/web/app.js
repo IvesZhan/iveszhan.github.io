@@ -1,3 +1,4 @@
+import { normalizeAccount, registrationError } from "./account-format.js";
 import { benchmarkProjectId, benchmarkVersionId, benchmarkSchemeUrl } from "./benchmark-scheme.js";
 import { APP_CONFIG } from "./config.js?v=studio-version-save";
 import { loadLayoutScene, toFloorPlan } from "./layout-review/scene.js?v=studio-version-save";
@@ -76,6 +77,9 @@ const detailTitle = document.querySelector("#detailTitle");
 const detailImage = document.querySelector("#detailImage");
 const realtimePreviewImage = document.querySelector("[data-realtime-preview-image]");
 const realtimeEditorEntry = document.querySelector("[data-realtime-editor-entry]");
+const refinementDialog = document.querySelector("[data-refinement-dialog]");
+const refinementFrame = refinementDialog.querySelector("iframe");
+const refinementLink = realtimeEditorEntry.querySelector("[data-apply-refinement]");
 const realtimeEditorLink = document.querySelector("[data-open-realtime-editor]");
 const detailRoomName = document.querySelector("#detailRoomName");
 const detailSummary = document.querySelector("#detailSummary");
@@ -116,6 +120,13 @@ const loginCloseButton = document.querySelector("[data-login-close]");
 const loginForm = document.querySelector("[data-login-form]");
 const loginAccountInput = document.querySelector("[data-login-account]");
 const loginPasswordInput = document.querySelector("[data-login-password]");
+const loginModeSwitch = document.querySelector("[data-switch-login]");
+const loginLegacyButton = document.querySelector("[data-legacy-login]");
+const loginConfirmation = document.querySelector("[data-confirm-password]");
+const loginTitle = document.querySelector("#loginDialogTitle");
+const confirmationField = document.querySelector("[data-password-confirmation]");
+let registering = false;
+let loginRequest = null;
 const loginStatus = document.querySelector("[data-login-status]");
 const loginSubmitButton = document.querySelector("[data-login-submit]");
 const schemeTabButtons = [...document.querySelectorAll("[data-scheme-tab]")];
@@ -703,6 +714,7 @@ function openLoginDialog(nextTab = "") {
     return;
   }
   pendingLoginTab = nextTab;
+  setRegistrationMode(false);
   loginDialog.hidden = false;
   body.classList.add("is-login-dialog-open");
   setLoginStatus("");
@@ -713,11 +725,17 @@ function closeLoginDialog({ cancelled = true } = {}) {
   if (!loginDialog) {
     return;
   }
+  loginRequest?.abort();
+  loginRequest = null;
+  loginForm.reset();
   loginDialog.hidden = true;
   body.classList.remove("is-login-dialog-open");
   pendingLoginTab = "";
   realtimeLoginAction = null;
-  if (cancelled && activeTab === "opening-scheme") setTab("samples");
+  if (cancelled && activeTab === "opening-scheme") {
+    document.querySelector("[data-opening-status]").textContent = "登录后可打开此方案。";
+    document.querySelector("[data-resume-scheme]").hidden = false;
+  }
   setLoginSubmitting(false);
 }
 
@@ -729,10 +747,30 @@ function setLoginStatus(message, state = "error") {
   loginStatus.dataset.state = state;
 }
 
+function setRegistrationMode(active) {
+  registering = active;
+  loginModeSwitch.hidden = !APP_CONFIG.api.realtimeBaseUrl && !APP_CONFIG.api.cloudAuth && !realtimeLoginAction;
+  loginModeSwitch.textContent = active ? "已有账号？去登录" : "注册新账号";
+  loginTitle.textContent = active ? "注册交换空间账号" : "登录交换空间";
+  loginPasswordInput.value = "";
+  loginPasswordInput.autocomplete = active ? "new-password" : "current-password";
+  loginPasswordInput.placeholder = active ? "设置 8 至 256 位密码" : "";
+  loginConfirmation.value = "";
+  confirmationField.hidden = !active;
+  loginConfirmation.disabled = !active;
+  loginConfirmation.required = active;
+  loginLegacyButton.hidden = true;
+  setLoginStatus("");
+  setLoginSubmitting(false);
+}
+
 function setLoginSubmitting(isSubmitting) {
   if (loginSubmitButton) {
     loginSubmitButton.disabled = isSubmitting;
-    loginSubmitButton.textContent = isSubmitting ? "登录中" : "登录";
+    const action = registering ? "注册" : "登录";
+    loginSubmitButton.textContent = isSubmitting ? `${action}中…` : action;
+    loginModeSwitch.disabled = isSubmitting;
+    loginLegacyButton.disabled = isSubmitting;
   }
 }
 
@@ -826,22 +864,31 @@ function closeAccountMenu() {
 
 async function handleLoginSubmit(event) {
   event.preventDefault();
-  const telephone = loginAccountInput?.value.trim().replace(/\s+/g, "") || "";
-  const password = loginPasswordInput?.value || "";
-  if (!telephone || !password) {
-    setLoginStatus("请输入账号和密码。");
+  if (loginRequest) return;
+  const account = normalizeAccount(loginAccountInput.value);
+  const password = loginPasswordInput.value;
+  const confirmPassword = loginConfirmation.value;
+  const error = registering ? registrationError(account, password, confirmPassword) : "";
+  if (!account || error) {
+    setLoginStatus(error || "请输入有效的中国大陆手机号或邮箱地址。");
+    if (!account) loginAccountInput.focus();
+    else if (password.length < 8 || password.length > 256) loginPasswordInput.focus();
+    else loginConfirmation.focus();
     return;
   }
 
   const afterRealtimeLogin = realtimeLoginAction;
   const useCloudSession = Boolean(APP_CONFIG.api.realtimeBaseUrl || APP_CONFIG.api.cloudAuth || afterRealtimeLogin);
-  const loginBase = getRealtimeApiBaseUrl();
-  const endpoint = useCloudSession ? `${loginBase}/api/v1/auth/login` : getLoginEndpoint();
-  if (!endpoint) {
-    setLoginStatus("登录接口待接入，收到接口后会在这里提交账号密码。");
-    return;
-  }
-
+  const endpoint = useCloudSession
+    ? `${getRealtimeApiBaseUrl()}/api/v1/auth/${registering ? "register" : "login"}`
+    : getLoginEndpoint();
+  const credentials = useCloudSession && event.submitter !== loginLegacyButton
+    ? { account, password, ...(registering ? { confirmPassword } : {}) }
+    : { telephone: account, password, country_code: APP_CONFIG.account.countryCode || "+86",
+        product_id: String(APP_CONFIG.account.productId || "482"), language: APP_CONFIG.account.language || "zh" };
+  const controller = new AbortController();
+  loginRequest = controller;
+  loginLegacyButton.hidden = true;
   setLoginSubmitting(true);
   setLoginStatus("");
   try {
@@ -853,17 +900,16 @@ async function handleLoginSubmit(event) {
         Accept: "application/json",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        password,
-        telephone,
-        country_code: APP_CONFIG.account.countryCode || "+86",
-        product_id: String(APP_CONFIG.account.productId || "482"),
-        language: APP_CONFIG.account.language || "zh",
-      }),
+      body: JSON.stringify(credentials),
+      signal: controller.signal,
     });
     const payload = await response.json().catch(() => ({}));
+    if (controller.signal.aborted) return;
     if (useCloudSession) {
-      if (!response.ok || !payload.token) throw new Error(payload.detail || "云端登录失败。");
+      if (!response.ok || !payload.token) {
+        loginLegacyButton.hidden = !payload.legacyLoginAvailable;
+        throw new Error(payload.detail || (registering ? "注册失败，请稍后重试。" : "登录失败，请稍后重试。"));
+      }
       window.sessionStorage.setItem("xspace-cloud-session", payload.token);
       accountProfile = payload.profile || {};
       window.localStorage.setItem(authStateStorageKey, "signed-in");
@@ -881,9 +927,12 @@ async function handleLoginSubmit(event) {
     if (useCloudSession) loadRealtimeProjects();
     if (afterRealtimeLogin) await afterRealtimeLogin();
   } catch (error) {
-    setLoginStatus(error.message || "登录失败，请稍后重试。");
+    if (!controller.signal.aborted) setLoginStatus(error.message || "请求失败，请稍后重试。");
   } finally {
-    setLoginSubmitting(false);
+    if (loginRequest === controller) {
+      loginRequest = null;
+      setLoginSubmitting(false);
+    }
   }
 }
 
@@ -1189,6 +1238,23 @@ function bindNavigation() {
     });
   });
 
+  document.querySelector("[data-resume-scheme]").addEventListener("click", openRequestedRealtimeProject);
+  refinementLink.addEventListener("click", event => {
+    event.preventDefault();
+    requestSchemeAction(refinementLink);
+  });
+  realtimeEditorLink.addEventListener("click", event => {
+    event.preventDefault();
+    requestSchemeAction(realtimeEditorLink);
+  });
+  refinementDialog.addEventListener("close", () => { refinementFrame.removeAttribute("src"); });
+  window.addEventListener("message", event => {
+    if (event.origin !== location.origin || event.source !== refinementFrame.contentWindow || !refinementDialog.open) return;
+    if (event.data === "refinement-login") {
+      refinementDialog.close();
+      requestSchemeAction(refinementLink);
+    }
+  });
   loginButton?.addEventListener("click", handleLoginAction);
   accountButton?.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -1205,6 +1271,14 @@ function bindNavigation() {
   logoutButton?.addEventListener("click", clearPicWishAccount);
   document.addEventListener("click", closeAccountMenu);
   loginCloseButton?.addEventListener("click", closeLoginDialog);
+  loginModeSwitch.addEventListener("click", () => {
+    setRegistrationMode(!registering);
+    loginAccountInput.focus();
+  });
+  loginForm.addEventListener("input", event => {
+    setLoginStatus("");
+    if (event.target === loginAccountInput) loginLegacyButton.hidden = true;
+  });
   loginForm?.addEventListener("submit", handleLoginSubmit);
   loginDialog?.addEventListener("click", (event) => {
     if (event.target === loginDialog) {
@@ -3975,8 +4049,8 @@ function getRealtimeApiBaseUrl() {
 
 function requireRealtimeLogin(action) {
   if (sessionStorage.getItem(REALTIME_SESSION_KEY)) return true;
-  openLoginDialog();
   realtimeLoginAction = action;
+  openLoginDialog();
   setLoginStatus("请登录交换空间账号。", "info");
   return false;
 }
@@ -4149,11 +4223,44 @@ function bindRealtimeProjectDeletion() {
   });
 }
 
+async function requestSchemeAction(link) {
+  const target = link.href;
+  const notice = document.querySelector("[data-scheme-action-status]");
+  notice.hidden = true;
+  const open = () => {
+    if (link === realtimeEditorLink) {
+      window.location.assign(target);
+      return;
+    }
+    const source = new URL(target);
+    source.searchParams.set("embedded", "1");
+    refinementFrame.src = source.href;
+    refinementDialog.showModal();
+  };
+  if (!requireRealtimeLogin(open)) return;
+  const token = sessionStorage.getItem(REALTIME_SESSION_KEY);
+  try {
+    await requestRealtime(getRealtimeApiBaseUrl(), "/auth/session");
+    if (activeTab === "scheme-detail" && link.href === target && !refinementDialog.open && sessionStorage.getItem(REALTIME_SESSION_KEY) === token) open();
+  } catch (error) {
+    if (activeTab !== "scheme-detail" || link.href !== target || sessionStorage.getItem(REALTIME_SESSION_KEY) !== token) return;
+    if (error.status === 401) {
+      sessionStorage.removeItem(REALTIME_SESSION_KEY);
+      isAccountLoggedIn = resolveAccountLoginState();
+      applyAuthState();
+      requireRealtimeLogin(open);
+    } else {
+      notice.hidden = false;
+      notice.textContent = "暂时无法连接账号服务，请稍后重试。";
+    }
+  }
+}
+
 function openRequestedRealtimeProject() {
   const query = new URLSearchParams(window.location.search);
   const projectId = query.get("project");
   const versionId = query.get("version");
-  if (query.get("view") === "refinement") {
+  if (!projectId && query.get("view") === "refinement") {
     const open = () => window.location.replace(makeRefinementUrl(projectId, versionId));
     if (requireRealtimeLogin(open)) open();
     return;
@@ -4165,8 +4272,12 @@ function openRequestedRealtimeProject() {
     if (requireRealtimeLogin(open)) open();
     return;
   }
-  if (projectId === benchmarkProjectId && versionId === benchmarkVersionId && !query.has("view")) {
-    return openRealtimeProject(projectId, versionId, { allowPublished: true }).catch(showRealtimeProjectError);
+  if (projectId === benchmarkProjectId && versionId === benchmarkVersionId && [null, "refinement", "workbench", "editor"].includes(query.get("view"))) {
+    return openRealtimeProject(projectId, versionId, { allowPublished: true }).then(() => {
+      if (activeTab !== "scheme-detail" || getActiveSample()?.id !== projectId) return;
+      if (query.get("view") === "refinement") requestSchemeAction(refinementLink);
+      if (["workbench", "editor"].includes(query.get("view"))) requestSchemeAction(realtimeEditorLink);
+    }).catch(showRealtimeProjectError);
   }
   if (!projectId) return;
   if (!/^rt-[a-f0-9]{32}$/.test(projectId) || (versionId && !/^rv-[a-f0-9]{32}$/.test(versionId))) {
@@ -4178,7 +4289,9 @@ function openRequestedRealtimeProject() {
       window.location.replace(makeRealtimeStudioUrl(projectId, versionId));
       return;
     }
-    return openRealtimeProject(projectId, versionId).catch(showRealtimeProjectError);
+    return openRealtimeProject(projectId, versionId).then(() => {
+      if (query.get("view") === "refinement" && activeTab === "scheme-detail" && getActiveSample()?.id === projectId) requestSchemeAction(refinementLink);
+    }).catch(showRealtimeProjectError);
   };
   if (requireRealtimeLogin(open)) return open();
 }
@@ -4399,17 +4512,18 @@ async function openRealtimeShare(token) {
       const button = form.querySelector("button[type=submit]");
       const message = input.value.trim();
       if (!message) { status.textContent = "请填写反馈。"; input.focus(); return; }
+      if (!requireRealtimeLogin(() => { if (!events.signal.aborted) form.requestSubmit(); })) return;
       button.disabled = true;
       status.textContent = "正在发送…";
       try {
-        await realtimeApi(`/realtime-shares/${token}/feedback`, { method: "POST", shared: true, body: {
+        await realtimeApi(`/realtime-shares/${token}/feedback`, { method: "POST", body: {
           message, roomId: selectedItem ? selectedItem.roomId : roomId, itemId: selectedItem?.id || null,
         } });
         if (events.signal.aborted) return;
         input.value = "";
         selectedItem = null;
         updateAnchor();
-        status.textContent = "反馈已提交给设计师。";
+        status.textContent = "反馈已提交给管理员。";
       } catch (error) {
         if (!events.signal.aborted) status.textContent = error.message || "反馈提交失败，请重试。";
       } finally { if (!events.signal.aborted) button.disabled = false; }
@@ -4424,25 +4538,42 @@ function realtimeVersionPath(sample, version) {
 }
 
 function renderRealtimeExtras(sample, version) {
-  realtimeExtras.hidden = !sample.realtime || sample.published;
+  realtimeExtras.hidden = !sample.realtime;
   realtimeExtras.replaceChildren();
   if (realtimeExtras.hidden) return;
+  const feedbackSection = document.getElementById("caseFeedbackTemplate").content.cloneNode(true);
+  const form = feedbackSection.querySelector("form");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const entry = form.elements.message;
+    const status = form.querySelector("[role=status]");
+    const button = form.querySelector("button");
+    if (!entry.value.trim()) { status.textContent = "请填写反馈。"; entry.focus(); return; }
+    if (!requireRealtimeLogin(() => { if (form.isConnected) form.requestSubmit(); })) return;
+    button.disabled = true;
+    try {
+      await realtimeApi(`${realtimeVersionPath(sample, version)}/feedback`, { method: "POST", body: { message: entry.value.trim() } });
+      form.reset();
+      status.textContent = "反馈已提交给管理员。";
+    } catch (error) { status.textContent = error.message || "反馈提交失败，请重试。"; }
+    finally { button.disabled = false; }
+  });
+  realtimeExtras.append(feedbackSection);
+  if (sample.published) return;
   const designSummary = createRealtimeDesignSummary(version.design, version.layoutScene, version.brief, version.revision);
   if (designSummary) realtimeExtras.append(designSummary);
   const details = document.createElement("details");
   const summary = document.createElement("summary");
-  summary.textContent = "客户反馈与分享管理";
+  summary.textContent = "分享管理";
   const contents = document.createElement("div");
   details.append(summary, contents);
   realtimeExtras.append(details);
 
-  async function loadFeedback() {
+  async function loadShares() {
     const path = realtimeVersionPath(sample, version);
-    contents.textContent = "正在读取此版本的反馈和链接…";
+    contents.textContent = "正在读取分享链接…";
     try {
-      const [{ feedback }, { shares }] = await Promise.all([
-        realtimeApi(`${path}/feedback`), realtimeApi(`${path}/shares`),
-      ]);
+      const { shares } = await realtimeApi(`${path}/shares`);
       if (!contents.isConnected) return;
       contents.replaceChildren();
       if (version.brief && !designSummary) {
@@ -4451,17 +4582,6 @@ function renderRealtimeExtras(sample, version) {
         note.textContent = version.brief;
         contents.append(note);
       }
-      const feedbackList = document.createElement("ul");
-      for (const entry of feedback) {
-        const item = document.createElement("li");
-        const target = [version.layoutScene.rooms.find(({ id }) => id === entry.roomId)?.name,
-          version.layoutScene.items.find(({ id }) => id === entry.itemId)?.name].filter(Boolean).join(" · ");
-        item.textContent = target ? `${target} — ${entry.message}` : entry.message;
-        feedbackList.append(item);
-      }
-      if (feedback.length) contents.append(feedbackList);
-      else contents.append(document.createTextNode("这个版本还没有收到反馈。"));
-
       const shareList = document.createElement("ul");
       for (const entry of shares.filter(({ revokedAt }) => !revokedAt)) {
         const row = document.createElement("li");
@@ -4475,16 +4595,17 @@ function renderRealtimeExtras(sample, version) {
           revoke.disabled = true;
           try {
             await realtimeApi(`${path}/shares/${entry.shareId}/revoke`, { method: "POST" });
-            await loadFeedback();
+            await loadShares();
           } catch (error) { revoke.textContent = error.message || "停用失败"; revoke.disabled = false; }
         });
         row.append(label, revoke);
         shareList.append(row);
       }
       if (shareList.childElementCount) contents.append(shareList);
-    } catch (error) { contents.textContent = error.message || "无法读取反馈。"; }
+      else contents.append(document.createTextNode("此版本暂无有效分享链接。"));
+    } catch (error) { contents.textContent = error.message || "无法读取分享链接。"; }
   }
-  details.addEventListener("toggle", () => { if (details.open) loadFeedback(); });
+  details.addEventListener("toggle", () => { if (details.open) loadShares(); });
 }
 
 function inspectDxfContent(content) {
@@ -6004,16 +6125,8 @@ function renderScheme() {
   if (canEditRealtime) realtimeEditorLink.href = sample.published
     ? "./layout-review/shared-scene-workbench.html?mode=3d" : makeRealtimeStudioUrl(sample.id, activeVersion.id);
   else realtimeEditorLink.removeAttribute("href");
-  const refinementLink = realtimeEditorEntry.querySelector("[data-apply-refinement]");
   refinementLink.hidden = !canEditRealtime;
-  if (canEditRealtime) {
-    const link = new URL(makeRefinementUrl(sample.id, activeVersion.id));
-    if (sample.published && !sessionStorage.getItem(REALTIME_SESSION_KEY)) {
-      const login = benchmarkSchemeUrl();
-      login.searchParams.set("view", "refinement");
-      refinementLink.href = login.href;
-    } else refinementLink.href = link.href;
-  }
+  if (canEditRealtime) refinementLink.href = makeRefinementUrl(sample.id, activeVersion.id);
   else refinementLink.removeAttribute("href");
 
   renderSceneTabs(detailRoomTabs, realtime || previewVrAvailable ? [] : scenes, activeRoomId, (sceneId) => {
