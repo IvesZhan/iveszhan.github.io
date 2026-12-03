@@ -16,6 +16,34 @@ function applyLivingFinishes(materials) {
   if (ceiling) ceiling.emissiveIntensity *= 0.68;
 }
 
+function fitLivingWindow(model, layout) {
+  const window = layout.openings.find(opening => opening.id === "living-south-window");
+  if (!window) return;
+  const [start, end] = window.segment.slice().sort(([x], [nextX]) => x - nextX);
+  const [startX, wallZ] = start;
+  const endX = end[0];
+
+  model.traverse(node => {
+    const name = sourceName(node);
+    if (name === "XHome south-window linen · sofa side") node.visible = false;
+    if (name !== "V2 skirting finish" || !node.isMesh) return;
+
+    // Move the bevelled end of the south skirting to the glazing jamb.
+    const geometry = node.geometry;
+    const positions = geometry.getAttribute("position");
+    for (let index = 0; index < positions.count; index += 1) {
+      const offsetX = positions.getX(index) - startX;
+      const inset = wallZ - positions.getZ(index);
+      if (offsetX >= -0.0001 && offsetX <= 0.004 && inset >= 0.086 && inset <= 0.099) {
+        positions.setX(index, endX + offsetX);
+      }
+    }
+    positions.needsUpdate = true;
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  });
+}
+
 function tintedCloth(source, color) {
   const material = source.clone();
   material.color.multiply(material.color.clone().setHex(color));
@@ -182,6 +210,7 @@ function shapeCushion(THREE, node, backrest, index) {
 
 export async function addLivingDetails(THREE, model, configuration, layout, lights) {
   if (configuration?.profile !== profile || model.userData.livingDetails === profile) return;
+  fitLivingWindow(model, layout);
   const chairs = [];
   const materials = new Map();
   let sofa;

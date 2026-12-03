@@ -6157,7 +6157,7 @@ function syncRealtimeSchemePreview() {
     frame.className = "whole-home-presentation";
     frame.title = "金地大成乐府全屋效果图与 3D 漫游";
     frame.allowFullscreen = true;
-    const viewerUrl = new URL("./layout-review/shared-scene.html?v=responsive-lighting", location.href);
+    const viewerUrl = new URL("./layout-review/shared-scene.html?v=jindi-living-window", location.href);
     const page = new URL(location.href);
     if (page.searchParams.get("project") === sample.id && page.searchParams.get("version") === version.id) {
       const mode = page.searchParams.get("mode");
