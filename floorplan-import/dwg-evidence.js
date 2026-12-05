@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { extractOpeningEvidence } from "./dwg-openings.js?v=dwg-fixtures";
+
 const boundsOf = (points) => [0, 1, 0, 1].map((axis, index) =>
   (index < 2 ? Math.min : Math.max)(...points.map((point) => point[axis])));
 export function paddedDwgViewBox([left, top, width, height]) {
@@ -271,7 +273,13 @@ export function extractDwgEvidence(database, viewBox) {
   const guideLines = paths.filter(({ layer }) => /(?:^|[-_ ])wall(?:$|[-_ ])|墙体|墙线|结构墙/i.test(layer ?? ""))
     .flatMap(straightEdges).filter((segment) => lineAxis(segment) >= 0 && distance(...segment) >= 16)
     .slice(0, 350).map((segment) => segment.map((point) => point.map((value) => Math.round(value * 10) / 10)));
+  const arcs = entities.filter(({ type, center, radius }) => type === "ARC" && center && radius > 0).slice(0, 250)
+    .map(({ center, radius, startAngle, endAngle, layer }) => ({
+      center: grid(cadPoint(center)), layer,
+      tips: [startAngle, endAngle].map((angle) => grid([center.x + radius * Math.cos(angle), center.y + radius * Math.sin(angle)])),
+    })).filter(({ center, tips }) => [center, ...tips].flat().every((value) => Number.isFinite(value) && value >= 0 && value <= 1000));
   return {
+    ...extractOpeningEvidence(paths, arcs),
     dimensions: dimensionTraces(entities, lines, grid, database.header?.INSUNITS, gridSpans),
     curves: curvedTracks(paths, grid, circularTracks(entities, lines, grid)),
     guideLines,
