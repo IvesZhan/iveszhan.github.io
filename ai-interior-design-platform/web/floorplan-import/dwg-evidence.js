@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { extractOpeningEvidence } from "./dwg-openings.js?v=window-workbench";
+import { extractOpeningEvidence } from "./dwg-openings.js?v=native-openings";
 
 const boundsOf = (points) => [0, 1, 0, 1].map((axis, index) =>
   (index < 2 ? Math.min : Math.max)(...points.map((point) => point[axis])));
@@ -278,8 +278,12 @@ export function extractDwgEvidence(database, viewBox) {
       center: grid(cadPoint(center)), layer,
       tips: [startAngle, endAngle].map((angle) => grid([center.x + radius * Math.cos(angle), center.y + radius * Math.sin(angle)])),
     })).filter(({ center, tips }) => [center, ...tips].flat().every((value) => Number.isFinite(value) && value >= 0 && value <= 1000));
+  const splines = entities.filter(({ type, degree, controlPoints }) =>
+    type === "SPLINE" && degree === 3 && controlPoints?.length === 4).slice(0, 600)
+    .map(({ controlPoints }) => controlPoints.map((point) => grid(cadPoint(point))))
+    .filter((points) => points.flat().every((value) => Number.isFinite(value) && value >= 0 && value <= 1000));
   return {
-    ...extractOpeningEvidence(paths, arcs),
+    ...extractOpeningEvidence(paths, arcs, splines),
     dimensions: dimensionTraces(entities, lines, grid, database.header?.INSUNITS, gridSpans),
     curves: curvedTracks(paths, grid, circularTracks(entities, lines, grid)),
     guideLines,
