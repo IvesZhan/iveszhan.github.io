@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { Dwg_File_Type, LibreDwg } from "./vendor/libredwg-0.9.9/dist/libredwg-web.js";
 
-import { extractDwgEvidence, paddedDwgViewBox } from "./dwg-evidence.js?v=native-openings";
+import { extractDwgEvidence, paddedDwgViewBox } from "./dwg-evidence.js?v=native-opening-returns";
 
 self.addEventListener("message", async ({ data }) => {
   let parser;

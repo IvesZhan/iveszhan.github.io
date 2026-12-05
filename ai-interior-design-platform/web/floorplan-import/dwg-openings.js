@@ -43,7 +43,7 @@ function makeRails(paths, merge = true) {
   }).sort((a, b) => a.fixed - b.fixed));
 }
 
-function windowTracks(rails, paths) {
+function windowTracks(rails, paths, rawRails) {
   const curvedEnds = paths.flatMap(({ vertices, points }) => vertices.flatMap((vertex, i) =>
     Math.abs(vertex.bulge ?? 0) >= 0.22 && points[i + 1] ? [points[i], points[i + 1]] : []));
   return rails.flatMap((parallel, axis) => {
@@ -58,16 +58,27 @@ function windowTracks(rails, paths) {
       const last = group.at(-1);
       if (group.length < 2 || last.fixed - first.fixed < 2) continue;
       const hasLayer = group.filter((rail) => rail.window).length >= 2;
-      const outer = hasLayer ? [first, last] : [-1, 1].map((direction) => {
+      let outer = hasLayer ? [first, last] : [-1, 1].map((direction) => {
         const edge = direction < 0 ? first : last;
         const options = parallel.filter((rail) => !rail.guard && (rail.fixed - edge.fixed) * direction >= 0.8 &&
           Math.abs(rail.fixed - edge.fixed) <= 12 && rail.low <= first.low + 0.8 && rail.high >= first.high - 0.8);
         return options.sort((a, b) => Math.abs(a.fixed - edge.fixed) - Math.abs(b.fixed - edge.fixed))[0]
           ?? (group.length >= 3 ? edge : null);
       });
+      const [low, high] = [first.low, first.high];
+      const explicit = rawRails[axis].filter((rail) => !rail.guard && Math.abs(rail.fixed - first.fixed) <= 18 &&
+        Math.abs(rail.low - low) <= 1.3 && Math.abs(rail.high - high) <= 1.3);
+      const frame = explicit.flatMap((left, i) => explicit.slice(i + 1).flatMap((right) => {
+        const depth = right.fixed - left.fixed;
+        if (depth < 4 || depth > 18 || ![1 / 3, 2 / 3].every((fraction) => group.some((rail) =>
+          Math.abs((rail.fixed - left.fixed) / depth - fraction) <= 0.10))) return [];
+        const cap = [low, high].some((edge) => cross.some((rail) => Math.abs(rail.fixed - edge) <= 2.8 &&
+          rail.low <= left.fixed + 1.1 && rail.high >= right.fixed - 1.1));
+        return cap ? [[left, right]] : [];
+      }))[0];
+      if (frame) outer = frame;
       if (outer.some((rail) => !rail || rail.guard)) continue;
       const [left, right] = outer;
-      const [low, high] = [first.low, first.high];
       const capAt = (edge, tolerance) => cross.some((rail) =>
         Math.abs(rail.fixed - edge) <= tolerance && rail.low <= left.fixed + 1.1 && rail.high >= right.fixed - 1.1);
       const caps = [low, high].every((edge) => capAt(edge, 1.0));
@@ -77,9 +88,10 @@ function windowTracks(rails, paths) {
       const continuation = outer.every((lane) => [low, high].every((edge, index) => continues(lane, edge, index)));
       const depth = right.fixed - left.fixed;
       const innerTracks = group.filter((rail) => rail.fixed > left.fixed + 1 && rail.fixed < right.fixed - 1);
-      const steppedFrame = depth >= 4 && depth <= 18 &&
+      const sashSpacing = depth >= 4 && depth <= 18 &&
         [1 / 3, 2 / 3].every((fraction) =>
-          innerTracks.some(({ fixed }) => Math.abs((fixed - left.fixed) / depth - fraction) <= 0.12)) &&
+          innerTracks.some(({ fixed }) => Math.abs((fixed - left.fixed) / depth - fraction) <= 0.12));
+      const steppedFrame = sashSpacing &&
         [low, high].some((edge) => capAt(edge, 1.4)) &&
         [low, high].every((edge, index) => capAt(edge, 1.4) || outer.some((lane) => continues(lane, edge, index)));
       const curveAt = (edge) => new Set(curvedEnds.filter((point) =>
@@ -88,7 +100,7 @@ function windowTracks(rails, paths) {
       const continuousGlazing = high - low >= 110 && depth >= 4 && depth <= 18 &&
         group.length + outer.filter((rail) => !group.includes(rail)).length >= 4 &&
         [low, high].some((edge) => capAt(edge, 3.0)) && [low, high].every((edge) => capAt(edge, 3.0) || curveAt(edge));
-      if (!hasLayer && !continuousGlazing && !steppedFrame && (!continuation || !caps || depth > 23)) continue;
+      if (!hasLayer && !continuousGlazing && !steppedFrame && !frame && (!continuation || !caps || depth > 23)) continue;
       const guard = parallel.some((rail) => rail.guard && rail.fixed >= left.fixed - 15 && rail.fixed <= right.fixed + 15 &&
         Math.min(rail.high, high) - Math.max(rail.low, low) >= (high - low) * 0.70);
       const profile = group.some((rail) => rail.fullHeight) || guard ? "guarded-glazing"
@@ -282,6 +294,29 @@ function taggedPassages(paths) {
     });
 }
 
+function doorwayReturns(doors, rails) {
+  return doors.flatMap(([hinge, latch, tip], index) => {
+    const axis = Math.abs(hinge[0] - latch[0]) >= Math.abs(hinge[1] - latch[1]) ? 0 : 1;
+    const fixed = 1 - axis;
+    const face = hinge[fixed];
+    const extendsAway = tip[fixed] > face ? -1 : 1;
+    const choices = [hinge, latch].flatMap((jamb, end) => rails[fixed].flatMap((rail) => {
+      if (Math.abs(rail.fixed - jamb[axis]) > 6.2 || span(rail) < 22 || span(rail) > 86) return [];
+      const [start, finish] = extendsAway > 0 ? [rail.low, rail.high] : [rail.high, rail.low];
+      if (Math.abs(start - face) > 5.5) return [];
+      const intoWall = Math.sign(jamb[axis] - (end ? hinge : latch)[axis]);
+      const cap = rails[axis].some((line) => Math.abs(line.fixed - finish) < 1.4 &&
+        (intoWall > 0 ? line.low <= rail.fixed + 1.4 && line.high >= rail.fixed + 13
+          : line.high >= rail.fixed - 1.4 && line.low <= rail.fixed - 13));
+      return cap ? [{ door: index, end, far: pointAt(fixed, finish, rail.fixed), score: Math.abs(start - face) + Math.abs(rail.fixed - jamb[axis]) }] : [];
+    })).sort((a, b) => a.score - b.score);
+    if (!choices.length) return [];
+    const best = choices[0];
+    if (choices.some((entry) => entry.score - best.score < 1.5 && (entry.end !== best.end || distance(entry.far, best.far) > 4))) return [];
+    return [best];
+  });
+}
+
 const areaOf = ([x, z, r, b]) => (r - x) * (b - z);
 const enclosed = ([x, z], [l, t, r, b], tol = 0) => x >= l - tol && x <= r + tol && z >= t - tol && z <= b + tol;
 
@@ -336,12 +371,13 @@ function showersNearWindows(paths, rails, windows) {
 export function extractOpeningEvidence(paths, arcs, splines = []) {
   const rails = makeRails(paths);
   const rawRails = makeRails(paths, false);
-  const windows = windowTracks(rails, paths);
+  const windows = windowTracks(rails, paths, rawRails);
   const showers = showersNearWindows(paths, rails, windows);
   const round = (point) => point.map((value) => Math.round(value * 10) / 10);
   const doors = doorTracks(paths, rails, rawRails, arcs);
   return {
     doors: doors.map((opening) => opening.map(round)),
+    doorwayReturns: doorwayReturns(doors, rails).map(({ door, end, far }) => ({ door, end, far: round(far) })),
     windows: windows.map(({ axis, low, high, faces, profile }) => {
       const fixed = (faces[0] + faces[1]) / 2;
       return { segment: [pointAt(axis, low, fixed), pointAt(axis, high, fixed)].map(round), thickness: round(faces), ...(profile ? { profile } : {}) };

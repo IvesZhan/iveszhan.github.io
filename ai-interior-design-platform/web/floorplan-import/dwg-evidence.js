@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { extractOpeningEvidence } from "./dwg-openings.js?v=native-openings";
+import { extractOpeningEvidence } from "./dwg-openings.js?v=native-opening-returns";
 
 const boundsOf = (points) => [0, 1, 0, 1].map((axis, index) =>
   (index < 2 ? Math.min : Math.max)(...points.map((point) => point[axis])));
