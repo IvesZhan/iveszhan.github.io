@@ -1,0 +1,5 @@
+{
+  "source": "Project-authored meshes and materials in scripts/build_cream_living_assets.py",
+  "files": ["cream-sectional-sofa.glb", "cream-round-pedestal-table.glb", "cream-round-side-table.glb", "cream-stone-island.glb", "cream-oak-bookcase.glb", "cream-oak-writing-desk.glb", "cream-shoe-cabinet.glb", "cream-refrigerator.glb"],
+  "rebuild": "blender --background --factory-startup --python-exit-code 1 --python scripts/build_cream_living_assets.py"
+}
