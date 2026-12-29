@@ -1,4 +1,4 @@
-import*as r from"./vendor/three.module.min.js";import{containsPoint as B}from"./scene.js";const D="// Shared scene local specular maps complete.",R=128,_="#include <lights_fragment_maps>",P=r.ShaderChunk.lights_fragment_end,A=P.replace(/RE_IndirectSpecular\( radiance,[^;]+;/,`vec3 sharedDiffuseBeforeSpecular = reflectedLight.indirectDiffuse;
+import*as r from"./vendor/three.module.min.js";import{containsPoint as B}from"./scene.js?v=17d9467ca3cf0522";const D="// Shared scene local specular maps complete.",R=128,_="#include <lights_fragment_maps>",P=r.ShaderChunk.lights_fragment_end,A=P.replace(/RE_IndirectSpecular\( radiance,[^;]+;/,`vec3 sharedDiffuseBeforeSpecular = reflectedLight.indirectDiffuse;
   $&
   reflectedLight.indirectDiffuse = sharedDiffuseBeforeSpecular;`),E="varying vec2 vSharedSpecularPosition;",U=`
   vec4 sharedSpecularPosition = vec4(transformed, 1.0);

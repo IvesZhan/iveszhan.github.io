@@ -1,0 +1,1 @@
+function o(a){const t=Math.max(0,Math.min(1,(Math.abs(a)-.16)/.42999999999999994));return a*(1-t*t*(3-2*t))}function e({position:[a,t,n],target:[r,h,i]}){return o(Math.atan2(h-t,Math.hypot(r-a,i-n)))}export{o as architecturalShift,e as viewShift};

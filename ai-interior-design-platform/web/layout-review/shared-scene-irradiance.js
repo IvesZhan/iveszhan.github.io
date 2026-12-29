@@ -1,4 +1,4 @@
-import*as t from"./vendor/three.module.min.js";import{containsPoint as j,getLayoutBounds as ee}from"./scene.js";import{RectAreaLightUniformsLib as q}from"./vendor/addons/lights/RectAreaLightUniformsLib.js";import{buildRoomBounce as re,skySegments as oe}from"./shared-scene-daylight-bounce.js?v=corner-glazing";const te="shared-interior-irradiance/v1",H=9,ne=1.05,ae=`
+import*as t from"./vendor/three.module.min.js";import{containsPoint as j,getLayoutBounds as ee}from"./scene.js?v=17d9467ca3cf0522";import{RectAreaLightUniformsLib as q}from"./vendor/addons/lights/RectAreaLightUniformsLib.js";import{buildRoomBounce as re,skySegments as oe}from"./shared-scene-daylight-bounce.js?v=17d9467ca3cf0522";const te="shared-interior-irradiance/v1",H=9,ne=1.05,ae=`
   vec4 sharedProbePosition = vec4(transformed, 1.0);
   #ifdef USE_BATCHING
     sharedProbePosition = batchingMatrix * sharedProbePosition;
